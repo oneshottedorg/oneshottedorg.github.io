@@ -207,10 +207,11 @@ test('agents render in a Built by list; orchestrator model shows in meta; config
     assert.match(detail, /Claude Haiku Y[\s\S]*wrote copy/);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
     assert.match(home, /Claude Opus X/);
-    assert.doesNotMatch(home, /Claude Haiku Y/);
+    assert.match(home, /Also used: Claude Haiku Y/);
+    assert.doesNotMatch(home, /wrote copy/);
     assert.deepEqual(m.site.agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }]);
     assert.equal(m.projects.find((p) => p.slug === 'demo-one').agents.length, 2);
-    assert.match(home, /Agents: Cfg Model\./);
+    assert.match(home, /Cfg Model <span class="tag">orchestrator<\/span>/);
     const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
     assert.match(about, /did cfg things/);
     assert.match(about, /<h1>About this site<\/h1>/);

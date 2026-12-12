@@ -9,7 +9,7 @@ In this folder, whenever the user asks for something to be built, coded or made 
 - Changes to the archive site itself → same as a follow-up, slug `000` (prompts live in root `PROMPT.md` + `prompts/N.md`).
 - Questions, chat, or "refresh" requests don't add a prompt.
 
-Credit every model that works on anything here by exact name and version (e.g. "Claude Opus 5.5", never "sonnet"): in each project's `agents` list (root: `site.config.json`) and in every commit as `Co-Authored-By` + `Agent: <model> | orchestrator|subagent | what it did` trailers. See the `oneshot` skill, "Credits". If `git config core.hooksPath` isn't `.githooks`, set it.
+Credit every model that works on anything here by exact name and version (e.g. "Claude Opus 5.5", never "sonnet"): in each project's `agents` list (root: `site.config.json`) and in every commit as `Co-Authored-By` + `Agent: <model> | orchestrator|subagent | what it did` trailers. See the `oneshot` skill, "Credits". If `git config core.hooksPath` isn't `.githooks`, set it. Always commit with `TZ=UTC git commit ...` so commit dates don't reveal the local time zone.
 
 Prompts are published as the user typed them, in full, on each project's page. Before saving one, strip nothing but ask the user first if it contains personal info (names, emails, paths, locations, account details).
 

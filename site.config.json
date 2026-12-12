@@ -22,5 +22,32 @@
       "role": "subagent",
       "did": "Wrote the README and site copy"
     }
+  ],
+  "sessions": [
+    {
+      "prompt": 1,
+      "startedAt": "2026-12-12T01:24:45Z",
+      "finishedAt": "2026-12-12T01:38:00Z"
+    },
+    {
+      "prompt": 2,
+      "startedAt": "2026-12-12T01:38:00Z",
+      "finishedAt": "2026-12-12T01:48:31Z"
+    },
+    {
+      "prompt": 3,
+      "startedAt": "2026-12-12T01:39:28Z",
+      "finishedAt": "2026-12-12T01:48:31Z"
+    },
+    {
+      "prompt": 4,
+      "startedAt": "2026-12-12T01:48:31Z",
+      "finishedAt": "2026-12-12T01:55:09Z"
+    },
+    {
+      "prompt": 5,
+      "startedAt": "2026-12-12T01:55:09Z",
+      "finishedAt": null
+    }
   ]
 }

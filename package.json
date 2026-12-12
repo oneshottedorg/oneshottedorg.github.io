@@ -9,6 +9,7 @@
     "serve": "node scripts/serve.mjs",
     "new": "node scripts/new-project.mjs",
     "prompt": "node scripts/add-prompt.mjs",
+    "timer": "node scripts/timer.mjs",
     "screenshot": "node scripts/screenshot.mjs",
     "transcript": "node scripts/save-transcript.mjs",
     "test": "node --test \"tests/unit/*.test.mjs\" tests/privacy.test.mjs",

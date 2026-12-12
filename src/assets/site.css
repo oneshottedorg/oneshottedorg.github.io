@@ -46,6 +46,14 @@ p { margin: 0 0 1rem; }
 .muted, .meta, .intro__tag, .empty { color: var(--muted); }
 .meta { font-size: .9rem; margin: 0 0 .5rem; }
 .num { font-variant-numeric: tabular-nums; }
+.meta--also { font-size: .85rem; margin-top: -.25rem; }
+.about__meta { margin: .25rem 0 .25rem; }
+.tag {
+  display: inline-block; vertical-align: baseline; margin-left: .15rem; padding: 0 .4rem;
+  border: 1px solid var(--muted); border-radius: 4px;
+  color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap;
+}
+.prompt__time { color: var(--muted); font-weight: 400; font-size: .9rem; }
 
 /* Home */
 .intro { margin-bottom: 2.5rem; }
@@ -140,3 +148,4 @@ p { margin: 0 0 1rem; }
   main { padding-top: 1.75rem; }
   .item { grid-template-columns: 1fr; gap: .75rem; }
 }
+.nowrap { white-space: nowrap; }

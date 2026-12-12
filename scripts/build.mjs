@@ -33,12 +33,15 @@ const pad = (n) => String(n).padStart(3, '0');
 
 export function readConfig(root) {
   const file = path.join(root, 'site.config.json');
-  if (!fs.existsSync(file)) return { ...DEFAULT_CONFIG, agents: [] };
+  if (!fs.existsSync(file)) return { ...DEFAULT_CONFIG, agents: [], sessions: [] };
   let raw;
   try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new BuildError([`site.config.json: invalid JSON (${e.message})`]); }
   const cfg = { ...DEFAULT_CONFIG };
   for (const k of Object.keys(DEFAULT_CONFIG)) if (typeof raw[k] === 'string' && raw[k].trim()) cfg[k] = raw[k];
   cfg.agents = Array.isArray(raw.agents) ? raw.agents.filter((a) => a && typeof a === 'object').map(cleanAgent) : [];
+  const sp = sessionProblems(raw.sessions);
+  if (sp.length) throw new BuildError(sp.map((m) => `site.config.json: ${m}`));
+  cfg.sessions = cleanSessions(raw.sessions);
   return cfg;
 }
 
@@ -59,6 +62,66 @@ export function agentProblems(agents) {
   const orch = agents.filter((a) => a && a.role === 'orchestrator').length;
   if (agents.length && orch !== 1) out.push(`exactly one agent must be the orchestrator (found ${orch})`);
   return out;
+}
+
+// ---------- sessions (build time) ----------
+
+const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const isUtc = (v) => typeof v === 'string' && UTC_RE.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Problems with an optional sessions array, as messages. */
+export function sessionProblems(sessions) {
+  if (sessions === undefined) return [];
+  if (!Array.isArray(sessions)) return ['"sessions" must be an array'];
+  const out = [];
+  sessions.forEach((s, i) => {
+    if (!s || typeof s !== 'object') { out.push(`sessions[${i}] must be an object`); return; }
+    if (!Number.isInteger(s.prompt) || s.prompt < 1) out.push(`sessions[${i}].prompt must be an integer >= 1`);
+    if (!isUtc(s.startedAt)) out.push(`sessions[${i}].startedAt must be a UTC ISO string ending in "Z"`);
+    if (s.finishedAt !== null && !isUtc(s.finishedAt)) out.push(`sessions[${i}].finishedAt must be null or a UTC ISO string ending in "Z"`);
+    else if (isUtc(s.startedAt) && s.finishedAt !== null && Date.parse(s.finishedAt) < Date.parse(s.startedAt)) out.push(`sessions[${i}] finishes before it starts`);
+  });
+  return out;
+}
+
+export const cleanSessions = (sessions) => (Array.isArray(sessions)
+  ? sessions.filter((s) => s && typeof s === 'object').map((s) => ({ prompt: s.prompt, startedAt: s.startedAt, finishedAt: s.finishedAt ?? null }))
+  : []);
+
+/** Seconds covered by the union of the closed [startedAt, finishedAt] intervals; null when there are none. */
+export function buildSeconds(sessions) {
+  const iv = (Array.isArray(sessions) ? sessions : [])
+    .filter((s) => s && isUtc(s.startedAt) && isUtc(s.finishedAt))
+    .map((s) => [Date.parse(s.startedAt), Date.parse(s.finishedAt)])
+    .filter(([a, b]) => b >= a)
+    .sort((x, y) => x[0] - y[0]);
+  if (!iv.length) return null;
+  let total = 0;
+  let [cs, ce] = iv[0];
+  for (const [a, b] of iv.slice(1)) {
+    if (a <= ce) ce = Math.max(ce, b);
+    else { total += ce - cs; [cs, ce] = [a, b]; }
+  }
+  total += ce - cs;
+  return Math.round(total / 1000);
+}
+
+/** "42s", "14 min", "1 h 05 min". */
+export function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+
+/** Per-prompt label for the detail page: "13 min", "in progress" or '' (no data). */
+export function promptTime(sessions, n) {
+  const mine = (Array.isArray(sessions) ? sessions : []).filter((s) => s && s.prompt === n);
+  if (!mine.length) return '';
+  const secs = buildSeconds(mine);
+  if (secs !== null) return formatDuration(secs);
+  return mine.some((s) => s.finishedAt === null) ? 'in progress' : '';
 }
 
 const displayModel = (e) => e.agents?.find((a) => a.role === 'orchestrator')?.model || e.model || '';
@@ -104,6 +167,7 @@ export function loadProjects(root) {
     if (typeof p.date !== 'string' || !DATE_RE.test(p.date) || Number.isNaN(Date.parse(p.date))) err('"date" must be YYYY-MM-DD');
     if (p.model !== undefined && typeof p.model !== 'string') err('"model" must be a string');
     if (p.agents !== undefined && !Array.isArray(p.agents)) err('"agents" must be an array');
+    for (const m of sessionProblems(p.sessions)) err(m);
     if (p.status === 'published') for (const m of agentProblems(p.agents ?? [])) err(m);
     if (!Array.isArray(p.tags) || p.tags.some((t) => typeof t !== 'string')) err('"tags" must be an array of strings');
     if (p.entry !== null && typeof p.entry !== 'string') err('"entry" must be a file name or null');
@@ -123,7 +187,7 @@ export function loadProjects(root) {
     }
     if (errors.length === before && fs.existsSync(pf)) {
       const prompts = [prompt, ...readFollowUps(path.join(dir, name)).map((x) => x.text)];
-      projects.push({ ...p, model: p.model ?? '', agents: Array.isArray(p.agents) ? p.agents.filter((a) => a && typeof a === 'object').map(cleanAgent) : [], prompts, tags: p.tags.slice() });
+      projects.push({ ...p, model: p.model ?? '', agents: Array.isArray(p.agents) ? p.agents.filter((a) => a && typeof a === 'object').map(cleanAgent) : [], prompts, sessions: cleanSessions(p.sessions), tags: p.tags.slice() });
     }
   }
   const seenSlug = new Map();
@@ -182,11 +246,34 @@ function footer(cfg) {
 `;
 }
 
-function meta(e, { withTags = false } = {}) {
-  const parts = [`<span class="num">#${pad(e.number)}</span>`, `<time datetime="${esc(e.date)}">${esc(e.date)}</time>`];
-  if (displayModel(e)) parts.push(esc(displayModel(e)));
+const TAG = '<span class="tag">orchestrator</span>';
+
+/** Orchestrator model, tagged when the roles are known. */
+function modelHtml(e) {
+  const m = displayModel(e);
+  if (!m) return '';
+  return e.agents?.some((a) => a.role === 'orchestrator') ? `${esc(m)} ${TAG}` : esc(m);
+}
+
+/** "Also used: ..." line for the distinct non-orchestrator models, or ''. */
+function alsoUsed(e) {
+  const main = displayModel(e);
+  const models = [...new Set((e.agents ?? []).filter((a) => a.role !== 'orchestrator').map((a) => a.model).filter((m) => m && m !== main))];
+  return models.length ? `<p class="meta meta--also">Also used: ${models.map(esc).join(' &middot; ')}</p>` : '';
+}
+
+function builtIn(e) {
+  const secs = buildSeconds(e.sessions);
+  return secs === null ? "" : `<span class="nowrap">Built in ${formatDuration(secs)}</span>`;
+}
+
+function meta(e, { withTags = false, isSite = false } = {}) {
+  const parts = isSite ? [] : [`<span class="num">#${pad(e.number)}</span>`];
+  parts.push(`<time datetime="${esc(e.date)}">${esc(e.date)}</time>`);
+  if (modelHtml(e)) parts.push(modelHtml(e));
+  if (builtIn(e)) parts.push(builtIn(e));
   if (withTags && e.tags.length) parts.push(e.tags.map(esc).join(', '));
-  return `<p class="meta">${parts.join(' &middot; ')}</p>`;
+  return `<p class="meta">${parts.join(' &middot; ')}</p>${alsoUsed(e)}`;
 }
 
 function item(e) {
@@ -205,18 +292,14 @@ function item(e) {
 </li>`;
 }
 
-function joinNames(names) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
 function aboutSection(site) {
   const n = site.prompts.length;
-  const models = [...new Set(site.agents.map((a) => a.model).filter(Boolean))];
-  const by = models.length ? ` Agents: ${esc(joinNames(models))}.` : '';
+  const built = builtIn(site);
   return `<section class="about" aria-labelledby="about-h">
   <h2 id="about-h">About this site</h2>
-  <p>This site is not a one-prompt project. An AI orchestrator builds and updates it over many prompts, all published in full. ${n} prompt${n === 1 ? '' : 's'} so far.${by}</p>
+  <p>This site is not a one-prompt project. An AI orchestrator builds and updates it over many prompts, all published in full. ${n} prompt${n === 1 ? '' : 's'} so far.</p>
+  <p class="meta about__meta">${[modelHtml(site), built].filter(Boolean).join(' &middot; ')}</p>
+  ${alsoUsed(site)}
   <p><a class="about__link" href="${site.pageUrl}">See every prompt &rarr;</a></p>
 </section>
 `;
@@ -237,13 +320,13 @@ ${body}${aboutSection(site)}</main>
 ` + footer(cfg);
 }
 
-function promptBlock(text, i, total) {
+function promptBlock(text, i, total, sessions) {
   const shown = text.startsWith('\n') ? '\n' + text : text;
   const label = total > 1 ? `Prompt ${i + 1}` : 'Prompt';
   const tag = total > 1 ? 'h3' : 'h2';
   return `<div class="prompt">
   <div class="prompt__head">
-    ${total > 1 ? `<${tag} class="prompt__label">${label}</${tag}>` : '<span></span>'}
+    ${total > 1 ? `<${tag} class="prompt__label">${label}${promptTime(sessions, i + 1) ? ` <span class="prompt__time">&middot; ${promptTime(sessions, i + 1)}</span>` : ''}</${tag}>` : '<span></span>'}
     <span data-copy-slot></span>
   </div>
   <pre class="prompt__text" data-prompt tabindex="0" aria-label="${label}">${esc(shown)}</pre>
@@ -263,11 +346,9 @@ ${e.agents.map((a) => `      <li><span class="agents__model">${esc(a.model)}</sp
 function renderDetail(cfg, e, { isSite = false } = {}) {
   const open = !isSite && e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build</a>` : '';
   const total = e.prompts.length;
-  const blocks = e.prompts.map((t, i) => promptBlock(t, i, total)).join('\n');
+  const blocks = e.prompts.map((t, i) => promptBlock(t, i, total, e.sessions)).join('\n');
   const heading = total > 1 ? '<h2 id="prompts-h">Prompts</h2>' : '<h2 id="prompts-h" class="visually-hidden">Prompt</h2>';
-  const metaLine = isSite
-    ? `<p class="meta">${[`<time datetime="${esc(e.date)}">${esc(e.date)}</time>`, displayModel(e) && esc(displayModel(e))].filter(Boolean).join(' &middot; ')}</p>`
-    : meta(e, { withTags: true });
+  const metaLine = meta(e, { withTags: !isSite, isSite });
   return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot, withScript: true })
     + `<main id="main">
 <p class="crumb"><a class="back" href="/">&larr; ${isSite ? 'Home' : 'All projects'}</a></p>
@@ -337,7 +418,7 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
   };
   const list = visible.map(toEntry).sort((a, b) => b.number - a.number);
   const site = {
-    slug: ROOT_SLUG, number: 0, title: 'About this site', summary: cfg.about, date: cfg.date, model: cfg.model, agents: cfg.agents,
+    slug: ROOT_SLUG, number: 0, title: 'About this site', summary: cfg.about, date: cfg.date, model: cfg.model, agents: cfg.agents, sessions: cfg.sessions,
     tags: ['gallery', 'meta'], entry: '/', status: 'published', prompts: [rootPrompt, ...readFollowUps(root).map((x) => x.text)],
     pageUrl: `/p/${ROOT_SLUG}/`, entryUrl: '/', buildUrl: '/', sourceUrl: REPO_URL, screenshot: homeShot,
   };
@@ -363,6 +444,7 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
     slug: e.slug, number: e.number, title: e.title, summary: e.summary, date: e.date, model: e.model,
     tags: e.tags, entry: e.slug === ROOT_SLUG ? '/' : e.entry, status: e.status,
     agents: e.agents, prompts: e.prompts, promptCount: e.prompts.length,
+    sessions: e.sessions, buildSeconds: buildSeconds(e.sessions),
     page: e.pageUrl, build: e.entryUrl, source: e.sourceUrl, screenshot: e.screenshot,
   });
   const manifest = {

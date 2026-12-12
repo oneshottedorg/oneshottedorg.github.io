@@ -12,11 +12,18 @@ You are the orchestrator. Delegate:
 - Titles, summaries, tags, copy → `oneshot-describer` agent (Haiku).
 - You verify, test, commit, push.
 
+## Timing — start and stop the clock for every prompt
+
+Build time on the site comes from `sessions` (UTC only — never local times or time zones):
+- **Start** right after the prompt file is written (Mode A step 3, Mode C step 1): `npm run timer -- start <slug|000>`.
+- **Stop** as the very last step, after the deploy is confirmed (Mode A step 12): `npm run timer -- stop <slug|000>`, then commit + push that one-line change (it's the only thing a final "Record build time" commit contains; credit trailers still required).
+- Overlapping prompts are fine; the site counts the union, not the sum.
+
 ## Mode A — new project: `/oneshot <prompt>`
 
 1. **Capture the prompt verbatim.** Everything after `/oneshot` (or the whole message if the user just pasted a prompt) is the prompt. Do not fix typos, trim, or reword. If it contains personal info (names, emails, paths, locations), stop and ask the user before writing it anywhere.
 2. **Slug.** Short kebab-case from the gist (e.g. `pixel-weather`). Must be unique under `projects/`.
-3. **Scaffold.** `npm run new -- <slug>` then write the prompt to `projects/<slug>/PROMPT.md` exactly as given (one trailing newline).
+3. **Scaffold.** `npm run new -- <slug>` then write the prompt to `projects/<slug>/PROMPT.md` exactly as given (one trailing newline). Then `npm run timer -- start <slug>`.
 4. **Build.** Launch `oneshot-builder` with: the slug, the verbatim prompt, and nothing else that changes the ask. It works only inside `projects/<slug>/`.
 5. **Verify it runs.** `npm run build && npm run serve`, open `http://localhost:4173/projects/<slug>/` in the built-in browser, check desktop + mobile (resize to 390x844), console errors. If broken, send the builder the concrete failure (SendMessage to the same agent). Fixing bugs is allowed; changing what the prompt asked for is not.
 6. **Describe.** Launch `oneshot-describer` with the slug. It fills `title`, `summary`, `tags` in `projects/<slug>/project.json`.
@@ -27,12 +34,13 @@ You are the orchestrator. Delegate:
 11. **Commit + push** as `oneshottedorg` (repo-local git identity is already set):
     ```bash
     git add -A && git status --short   # confirm nothing under transcripts/ is staged
-    git commit -F <msgfile>            # "Add #NNN <title>" + credit trailers, see Credits
+    TZ=UTC git commit -F <msgfile>     # "Add #NNN <title>" + credit trailers, see Credits. TZ=UTC keeps the local time zone out of public commit dates.
     GH_TOKEN=$(gh auth token --user oneshottedorg) git -c credential.helper= -c "credential.helper=!gh auth git-credential" push
     ```
     Never switch the global `gh` account; always scope the token to the command like above.
 12. **Confirm deploy.** `GH_TOKEN=$(gh auth token --user oneshottedorg) gh run watch --repo oneshottedorg/oneshottedorg.github.io --exit-status` (background it), then check `https://oneshottedorg.github.io/p/<slug>/`.
-13. **Report** to the user: live link, detail page link, one-line summary, test result.
+13. **Stop the clock.** `npm run timer -- stop <slug>`, commit "Record build time #NNN" (with credit trailers), push.
+14. **Report** to the user: live link, detail page link, one-line summary, build time, test result.
 
 ## Mode B — refresh: `/oneshot refresh [slug]`
 
@@ -41,9 +49,9 @@ For one slug (or every published project if none given): run `oneshot-describer`
 ## Mode C — follow-up prompt on an existing project (or the site itself, slug `000`)
 
 One prompt is the goal, but if the user sends more about an existing project:
-1. Write the user's message, as typed, to a temp file in the scratchpad, then `npm run prompt -- <slug> --file <tmp>` (appends `projects/<slug>/prompts/N.md`, or root `prompts/N.md` for `000`).
+1. Write the user's message, as typed, to a temp file in the scratchpad, then `npm run prompt -- <slug> --file <tmp>` (appends `projects/<slug>/prompts/N.md`, or root `prompts/N.md` for `000`). Then `npm run timer -- start <slug>`.
 2. Do the work (builder agent for project code, describer for copy).
-3. Verify, screenshot if visuals changed, `npm run test:all`, transcript, commit "Update #NNN: <what>", push, confirm deploy — same as Mode A steps 5–13.
+3. Verify, screenshot if visuals changed, `npm run test:all`, transcript, commit "Update #NNN: <what>", push, confirm deploy, stop the clock — same as Mode A steps 5–14.
 
 Every prompt shows in full on the project's page; the home list shows a short excerpt of prompt 1.
 

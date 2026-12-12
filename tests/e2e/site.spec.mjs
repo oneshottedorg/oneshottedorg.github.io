@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSeconds, formatDuration } from '../../scripts/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const norm = (s) => s.replace(/\r\n?/g, '\n').trim();
@@ -29,6 +30,10 @@ function promptsFor(slug) {
 
 function agentsFromConfig() {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8')).agents ?? []; } catch { return []; }
+}
+
+function sessionsFromConfig() {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8')).sessions ?? []; } catch { return []; }
 }
 
 function modelsFromConfig() {
@@ -122,6 +127,24 @@ test('/p/000/ is "About this site": every prompt in full, every agent, no projec
     await expect(li.first()).toContainText(a.model);
     await expect(li.first()).toContainText(a.role);
   }
+});
+
+test('/p/000/ tags the orchestrator, lists other models and shows build time', async ({ page }) => {
+  await page.goto('/p/000/');
+  const meta = page.locator('article .meta').first();
+  await expect(meta).toContainText('Claude Opus 5.5');
+  await expect(meta.locator('.tag')).toHaveText('orchestrator');
+  const order = await meta.evaluate((el) => el.textContent.indexOf('Claude Opus 5.5') < el.textContent.indexOf('orchestrator'));
+  expect(order).toBe(true);
+  const also = page.locator('article .meta--also');
+  await expect(also).toHaveCount(1);
+  await expect(also).toContainText('Also used:');
+  await expect(also).toContainText('Claude Sonnet 5.5');
+  await expect(also).toContainText('Claude Haiku 5.5');
+  await expect(also).not.toContainText('Claude Opus 5.5');
+  const secs = buildSeconds(sessionsFromConfig());
+  if (secs === null) await expect(page.locator('article')).not.toContainText('Built in');
+  else await expect(meta).toContainText(`Built in ${formatDuration(secs)}`);
 });
 
 test('the word verbatim is not in the UI', async ({ page }) => {
