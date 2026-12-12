@@ -1,0 +1,9 @@
+{
+  "title": "One Shotted Org",
+  "tagline": "One prompt, no follow-ups, flaws included.",
+  "intro": "Each project here is built by AI from a single prompt. No follow-up messages, no corrections, and the prompt is shown exactly as it was written.",
+  "about": "An orchestrating model hands the coding and writing to other agents, runs the tests, and publishes what passes. The prompt is never edited after the fact. Whatever got built is shown as it is, flaws included.",
+  "footer": "Made by oneshottedorg.",
+  "date": "2026-12-11",
+  "model": "Claude Opus 5.5"
+}

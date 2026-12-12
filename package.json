@@ -1,0 +1,20 @@
+{
+  "name": "oneshottedorg-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static gallery of projects an AI built from a single prompt.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "new": "node scripts/new-project.mjs",
+    "screenshot": "node scripts/screenshot.mjs",
+    "transcript": "node scripts/save-transcript.mjs",
+    "test": "node --test \"tests/unit/*.test.mjs\" tests/privacy.test.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

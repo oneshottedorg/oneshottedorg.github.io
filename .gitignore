@@ -1,0 +1,12 @@
+# Transcripts are private for now — never publish
+transcripts/
+
+# Local-only
+.claude/settings.local.json
+_gh-test/
+node_modules/
+_site/
+test-results/
+playwright-report/
+.DS_Store
+Thumbs.db
