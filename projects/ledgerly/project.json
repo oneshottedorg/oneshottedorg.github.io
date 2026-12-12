@@ -1,0 +1,40 @@
+{
+  "slug": "ledgerly",
+  "number": 2,
+  "title": "Small-business accounting suite",
+  "summary": "Single-profile accounting app for a one-person business: invoicing, bills, bank feed review, a double-entry ledger, reports and a personal budget side. Data lives in localStorage and starts with sample records.",
+  "date": "2026-12-12",
+  "model": "Claude Opus 5.5",
+  "agents": [
+    {
+      "model": "Claude Opus 5.5",
+      "role": "orchestrator",
+      "did": "planned the research push, wrote the spec, data model, double-entry ledger engine, store, UI kit, charts and app shell, split work across seven builders, reviewed, fixed integration bugs, tested, shipped"
+    },
+    {
+      "model": "Claude Sonnet 5.5",
+      "role": "subagent",
+      "did": "researched core accounting, reports and taxes; built sample data, dashboard, sales, purchases, banking, accounting, reports and the tax center"
+    },
+    {
+      "model": "Claude Haiku 5.5",
+      "role": "subagent",
+      "did": "researched sales, purchases, personal finance and platform features, merged the research doc; built time tracking, projects, inventory, mileage, personal finance and settings; wrote title and summary"
+    }
+  ],
+  "tags": [
+    "accounting",
+    "finance",
+    "invoicing",
+    "local-storage"
+  ],
+  "entry": "index.html",
+  "status": "published",
+  "sessions": [
+    {
+      "prompt": 1,
+      "startedAt": "2026-12-12T02:34:44Z",
+      "finishedAt": null
+    }
+  ]
+}
