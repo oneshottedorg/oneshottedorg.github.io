@@ -17,22 +17,27 @@ test('builds with only the root entry and no config', () => {
   const root = tmpRoot();
   try {
     const m = run(root);
-    assert.equal(m.projects.length, 1);
+    assert.equal(m.projects.length, 0);
+    assert.equal(m.site.slug, '000');
     for (const f of ['index.html', 'p/000/index.html', '404.html', 'projects.json', '.nojekyll', 'assets/site.css']) {
       assert.ok(fs.existsSync(path.join(root, '_site', f)), `${f} missing`);
     }
-    assert.match(fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8'), /Nothing here yet/);
+    const home = fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8');
+    assert.match(home, /Nothing here yet/);
+    assert.doesNotMatch(home, /class="items"/);
+    assert.match(home, /About this site[\s\S]*1 prompt so far[\s\S]*href="\/p\/000\/"/);
   } finally { cleanup(root); }
 });
 
-test('published project is rendered, copied; 000 is last; draft excluded', () => {
+test('published project is rendered, copied; 000 is not in the list; draft excluded', () => {
   const root = tmpRoot();
   try {
     addProject(root, { slug: 'alpha', number: 1 });
     addProject(root, { slug: 'beta', number: 2, title: 'Beta <b>' }, { prompt: 'Line one\n<script>x</script>' });
     addProject(root, { slug: 'gamma', number: 3, status: 'draft' }, {});
     const m = run(root);
-    assert.deepEqual(m.projects.map((p) => p.slug), ['beta', 'alpha', '000']);
+    assert.deepEqual(m.projects.map((p) => p.slug), ['beta', 'alpha']);
+    assert.equal(m.site.slug, '000');
     const out = path.join(root, '_site');
     assert.ok(fs.existsSync(path.join(out, 'projects/alpha/index.html')));
     assert.ok(!fs.existsSync(path.join(out, 'projects/gamma')));
@@ -44,6 +49,11 @@ test('published project is rendered, copied; 000 is last; draft excluded', () =>
     assert.match(detail, /tree\/main\/projects\/beta/);
     const home = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.doesNotMatch(home, /Nothing here yet/);
+    assert.doesNotMatch(home, /#000/);
+    assert.equal(home.split('href="/p/000/"').length - 1, 1, '000 is linked only from the about section');
+    assert.ok(home.indexOf('href="/p/000/"') > home.indexOf('class="about"'));
+    assert.match(home, /<section class="about"/);
+    assert.ok(home.indexOf('class="items"') < home.indexOf('class="about"'));
   } finally { cleanup(root); }
 });
 
@@ -154,7 +164,7 @@ test('follow-up prompts are collected in numeric order and rendered in full', ()
     const demo = m.projects.find((p) => p.slug === 'demo-one');
     assert.deepEqual(demo.prompts, [long, 'Second <b>', 'Third']);
     assert.equal(demo.promptCount, 3);
-    assert.deepEqual(m.projects.find((p) => p.slug === '000').prompts, ['Root prompt text.', 'two', 'ten']);
+    assert.deepEqual(m.site.prompts, ['Root prompt text.', 'two', 'ten']);
     const detail = fs.readFileSync(path.join(root, '_site/p/demo-one/index.html'), 'utf8');
     assert.match(detail, /Prompt 1/);
     assert.match(detail, /Prompt 3/);
@@ -162,6 +172,7 @@ test('follow-up prompts are collected in numeric order and rendered in full', ()
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
     assert.match(home, /\+2 more prompts/);
     assert.doesNotMatch(home, /END/);
+    assert.match(home, /3 prompts so far/);
     assert.ok(!fs.existsSync(path.join(root, '_site/prompts')));
   } finally { cleanup(root); }
 });
@@ -197,8 +208,13 @@ test('agents render in a Built by list; orchestrator model shows in meta; config
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
     assert.match(home, /Claude Opus X/);
     assert.doesNotMatch(home, /Claude Haiku Y/);
-    assert.deepEqual(m.projects.find((p) => p.slug === '000').agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }]);
+    assert.deepEqual(m.site.agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }]);
     assert.equal(m.projects.find((p) => p.slug === 'demo-one').agents.length, 2);
-    assert.match(fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8'), /did cfg things/);
+    assert.match(home, /Agents: Cfg Model\./);
+    const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
+    assert.match(about, /did cfg things/);
+    assert.match(about, /<h1>About this site<\/h1>/);
+    assert.doesNotMatch(about, /#000|Open the build/);
+    assert.match(about, /Source on GitHub/);
   } finally { cleanup(root); }
 });

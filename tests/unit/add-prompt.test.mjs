@@ -16,7 +16,7 @@ test('appends the next numbered prompt for a project and for 000', () => {
     assert.equal(addPrompt(root, '000', 'root three').file, 'prompts/3.md');
     const m = build({ root, out: path.join(root, '_site'), quiet: true });
     assert.equal(m.projects.find((p) => p.slug === 'demo-one').promptCount, 3);
-    assert.equal(m.projects.find((p) => p.slug === '000').promptCount, 3);
+    assert.equal(m.site.promptCount, 3);
   } finally { cleanup(root); }
 });
 

@@ -205,19 +205,35 @@ function item(e) {
 </li>`;
 }
 
-function renderHome(cfg, entries, published) {
-  const empty = published.length === 0 ? '<p class="empty">Nothing here yet.</p>\n' : '';
-  return head({ title: cfg.title, description: `${cfg.tagline} ${cfg.intro}`, path: '/', image: entries.find((e) => e.screenshot && e.number === 0)?.screenshot })
+function joinNames(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+function aboutSection(site) {
+  const n = site.prompts.length;
+  const models = [...new Set(site.agents.map((a) => a.model).filter(Boolean))];
+  const by = models.length ? ` Agents: ${esc(joinNames(models))}.` : '';
+  return `<section class="about" aria-labelledby="about-h">
+  <h2 id="about-h">About this site</h2>
+  <p>This site is not a one-prompt project. An AI orchestrator builds and updates it over many prompts, all published in full. ${n} prompt${n === 1 ? '' : 's'} so far.${by}</p>
+  <p><a class="about__link" href="${site.pageUrl}">See every prompt &rarr;</a></p>
+</section>
+`;
+}
+
+function renderHome(cfg, list, site) {
+  const body = list.length === 0
+    ? '<p class="empty">Nothing here yet.</p>\n'
+    : `<ol class="items">\n${list.map(item).join('\n')}\n</ol>\n`;
+  return head({ title: cfg.title, description: `${cfg.tagline} ${cfg.intro}`, path: '/', image: site.screenshot })
     + `<main id="main">
 <header class="intro">
   <h1>${esc(cfg.title)}</h1>
   <p class="intro__tag">${esc(cfg.tagline)}</p>
   <p>${esc(cfg.intro)}</p>
 </header>
-${empty}<ol class="items">
-${entries.map(item).join('\n')}
-</ol>
-</main>
+${body}${aboutSection(site)}</main>
 ` + footer(cfg);
 }
 
@@ -244,17 +260,20 @@ ${e.agents.map((a) => `      <li><span class="agents__model">${esc(a.model)}</sp
   </section>`;
 }
 
-function renderDetail(cfg, e) {
-  const open = e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build</a>` : '';
+function renderDetail(cfg, e, { isSite = false } = {}) {
+  const open = !isSite && e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build</a>` : '';
   const total = e.prompts.length;
   const blocks = e.prompts.map((t, i) => promptBlock(t, i, total)).join('\n');
   const heading = total > 1 ? '<h2 id="prompts-h">Prompts</h2>' : '<h2 id="prompts-h" class="visually-hidden">Prompt</h2>';
+  const metaLine = isSite
+    ? `<p class="meta">${[`<time datetime="${esc(e.date)}">${esc(e.date)}</time>`, displayModel(e) && esc(displayModel(e))].filter(Boolean).join(' &middot; ')}</p>`
+    : meta(e, { withTags: true });
   return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot, withScript: true })
     + `<main id="main">
-<p class="crumb"><a class="back" href="/">&larr; All projects</a></p>
+<p class="crumb"><a class="back" href="/">&larr; ${isSite ? 'Home' : 'All projects'}</a></p>
 <article class="detail">
   <h1>${esc(e.title)}</h1>
-  ${meta(e, { withTags: true })}
+  ${metaLine}
   <p class="actions">
     ${open}
     <a class="btn" href="${esc(e.sourceUrl)}">Source on GitHub</a>
@@ -317,12 +336,11 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
     };
   };
   const list = visible.map(toEntry).sort((a, b) => b.number - a.number);
-  const rootEntry = {
-    slug: ROOT_SLUG, number: 0, title: cfg.title, summary: cfg.intro, date: cfg.date, model: cfg.model, agents: cfg.agents,
+  const site = {
+    slug: ROOT_SLUG, number: 0, title: 'About this site', summary: cfg.about, date: cfg.date, model: cfg.model, agents: cfg.agents,
     tags: ['gallery', 'meta'], entry: '/', status: 'published', prompts: [rootPrompt, ...readFollowUps(root).map((x) => x.text)],
     pageUrl: `/p/${ROOT_SLUG}/`, entryUrl: '/', buildUrl: '/', sourceUrl: REPO_URL, screenshot: homeShot,
   };
-  const entries = [...list, rootEntry];
 
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
@@ -332,28 +350,31 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
     fs.writeFileSync(f, data);
   };
 
-  write('index.html', renderHome(cfg, entries, list));
-  for (const e of entries) write(`p/${e.slug}/index.html`, renderDetail(cfg, e));
+  write('index.html', renderHome(cfg, list, site));
+  for (const e of list) write(`p/${e.slug}/index.html`, renderDetail(cfg, e));
+  write(`p/${ROOT_SLUG}/index.html`, renderDetail(cfg, site, { isSite: true }));
   write('404.html', render404(cfg));
   write('.nojekyll', '');
   if (fs.existsSync(path.join(srcDir, 'assets'))) fs.cpSync(path.join(srcDir, 'assets'), path.join(out, 'assets'), { recursive: true });
   // Only projects/<slug>/ is copied; the repo-root prompts/ folder never goes into the site.
   for (const p of visible) fs.cpSync(path.join(root, 'projects', p.slug), path.join(out, 'projects', p.slug), { recursive: true });
 
+  const toManifest = (e) => ({
+    slug: e.slug, number: e.number, title: e.title, summary: e.summary, date: e.date, model: e.model,
+    tags: e.tags, entry: e.slug === ROOT_SLUG ? '/' : e.entry, status: e.status,
+    agents: e.agents, prompts: e.prompts, promptCount: e.prompts.length,
+    page: e.pageUrl, build: e.entryUrl, source: e.sourceUrl, screenshot: e.screenshot,
+  });
   const manifest = {
     title: cfg.title,
     tagline: cfg.tagline,
     url: SITE_URL,
-    count: entries.length,
-    projects: entries.map((e) => ({
-      slug: e.slug, number: e.number, title: e.title, summary: e.summary, date: e.date, model: e.model,
-      tags: e.tags, entry: e.slug === ROOT_SLUG ? '/' : e.entry, status: e.status,
-      agents: e.agents, prompts: e.prompts, promptCount: e.prompts.length,
-      page: e.pageUrl, build: e.entryUrl, source: e.sourceUrl, screenshot: e.screenshot,
-    })),
+    count: list.length,
+    site: toManifest(site),
+    projects: list.map(toManifest),
   };
   write('projects.json', JSON.stringify(manifest, null, 2) + '\n');
-  if (!quiet) console.log(`Built ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} (${list.length} project${list.length === 1 ? '' : 's'} + gallery) into _site/`);
+  if (!quiet) console.log(`Built ${list.length} project${list.length === 1 ? '' : 's'} + about page into _site/`);
   return manifest;
 }
 

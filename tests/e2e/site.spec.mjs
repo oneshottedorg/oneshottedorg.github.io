@@ -31,6 +31,10 @@ function agentsFromConfig() {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8')).agents ?? []; } catch { return []; }
 }
 
+function modelsFromConfig() {
+  return [...new Set(agentsFromConfig().map((a) => a.model).filter(Boolean))];
+}
+
 async function cardSlugs(page) {
   await page.goto('/');
   const hrefs = await page.locator('.item__title a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
@@ -39,44 +43,56 @@ async function cardSlugs(page) {
 
 async function pagesToCheck(page) {
   const slugs = await cardSlugs(page);
-  return ['/', ...slugs.map((s) => `/p/${s}/`)];
+  return ['/', '/p/000/', ...slugs.map((s) => `/p/${s}/`)];
 }
 
-test('home renders title and entry 000', async ({ page }) => {
+test('home renders title and keeps #000 out of the project list', async ({ page }) => {
   const errors = watchConsole(page);
   await page.goto('/');
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).not.toBeEmpty();
-  const item = page.locator('.item', { has: page.locator('a[href="/p/000/"]') });
-  await expect(item).toHaveCount(1);
-  await expect(item.locator('.num')).toHaveText('#000');
-  await expect(page.locator('.item').last()).toContainText('#000');
+  await expect(page.locator('.items a[href="/p/000/"]')).toHaveCount(0);
+  await expect(page.locator('.item .num', { hasText: '#000' })).toHaveCount(0);
+  const nums = (await page.locator('.item .num').allInnerTexts()).map((t) => Number(t.replace('#', '')));
+  expect(nums.every((x) => x >= 1)).toBe(true);
+  expect([...nums].sort((a, b) => b - a)).toEqual(nums);
+  if (nums.length === 0) await expect(page.locator('main')).toContainText('Nothing here yet.');
   expect(errors).toEqual([]);
 });
 
-test('home excerpt is shorter than the full prompt and ends with an ellipsis', async ({ page }) => {
+test('about section sits below the list, links to /p/000/, shows prompt count and models', async ({ page }) => {
   await page.goto('/');
-  const item = page.locator('.item', { has: page.locator('a[href="/p/000/"]') });
-  const text = (await item.locator('.item__prompt').innerText()).replace(/\s*\+\d+ more prompts?\s*$/, '').trim();
-  const full = promptsFor('000')[0];
-  expect(text.length).toBeLessThan(full.length);
-  expect(text.length).toBeLessThanOrEqual(170);
-  expect(text.endsWith('…')).toBe(true);
-  if (promptsFor('000').length > 1) await expect(item.locator('.more')).toContainText('more prompt');
+  const about = page.locator('section.about');
+  await expect(about).toHaveCount(1);
+  await expect(about.getByRole('heading', { name: 'About this site' })).toBeVisible();
+  const count = promptsFor('000').length;
+  await expect(about).toContainText(`${count} prompt${count === 1 ? '' : 's'} so far`);
+  for (const m of modelsFromConfig()) await expect(about).toContainText(m);
+  const link = about.getByRole('link', { name: /See every prompt/ });
+  await expect(link).toHaveAttribute('href', '/p/000/');
+  const aboutTop = await about.evaluate((e) => e.getBoundingClientRect().top);
+  expect(aboutTop).toBeLessThan(await page.locator('footer').evaluate((e) => e.getBoundingClientRect().top));
+  if (await page.locator('.items').count()) {
+    expect(await page.locator('.items').evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(aboutTop);
+  }
+  await link.click();
+  await expect(page).toHaveURL(/\/p\/000\/$/);
 });
 
-test('whole row is clickable via the title link', async ({ page }) => {
+test('whole row is clickable via the title link (when projects exist)', async ({ page }) => {
   await page.goto('/');
-  const item = page.locator('.item', { has: page.locator('a[href="/p/000/"]') });
+  const item = page.locator('.item').first();
+  test.skip((await item.count()) === 0, 'no projects yet');
+  const href = await item.locator('.item__title a').getAttribute('href');
   const box = await item.boundingBox();
   await item.click({ position: { x: box.width / 2, y: box.height - 8 } });
-  await expect(page).toHaveURL(/\/p\/000\/$/);
+  await expect(page).toHaveURL((u) => u.pathname === href);
 });
 
 test('every card links to a detail page showing every prompt in full', async ({ page, request }) => {
   const slugs = await cardSlugs(page);
-  expect(slugs).toContain('000');
-  for (const slug of slugs) {
+  expect(slugs).not.toContain('000');
+  for (const slug of [...slugs, '000']) {
     const res = await request.get(`/p/${slug}/`);
     expect(res.status()).toBe(200);
     await page.goto(`/p/${slug}/`);
@@ -86,18 +102,21 @@ test('every card links to a detail page showing every prompt in full', async ({ 
   }
 });
 
-test('#000 detail shows both PROMPT.md and prompts/2.md in full, and every configured agent', async ({ page }) => {
+test('/p/000/ is "About this site": every prompt in full, every agent, no project chrome', async ({ page }) => {
   await page.goto('/p/000/');
+  await expect(page.locator('h1')).toHaveText('About this site');
   const prompts = promptsFor('000');
   expect(prompts.length).toBeGreaterThanOrEqual(2);
   const body = await page.locator('main').innerText();
+  expect(body).not.toContain('#000');
+  await expect(page.getByRole('link', { name: 'Open the build' })).toHaveCount(0);
+  await expect(page.locator('.crumb a')).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: 'Source on GitHub' }).first()).toBeVisible();
   const shown = (await page.locator('[data-prompt]').evaluateAll((els) => els.map((el) => el.textContent))).map(norm);
-  expect(shown[0]).toBe(prompts[0]);
-  expect(shown[1]).toBe(prompts[1]);
-  expect(body).toContain('Prompt 2');
+  expect(shown).toEqual(prompts);
+  prompts.forEach((_, i) => expect(body).toContain(`Prompt ${i + 1}`));
   const agents = agentsFromConfig();
-  const list = page.locator('.agents__list li');
-  await expect(list).toHaveCount(agents.length);
+  await expect(page.locator('.agents__list li')).toHaveCount(agents.length);
   for (const a of agents) {
     const li = page.locator('.agents__list li', { hasText: a.did });
     await expect(li.first()).toContainText(a.model);
@@ -117,7 +136,7 @@ test('the word verbatim is not in the UI', async ({ page }) => {
   }
 });
 
-test('copy button works when JS is on', async ({ page, context, browserName }) => {
+test('copy button works when JS is on', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await page.goto('/p/000/');
   const btn = page.getByRole('button', { name: /^Copy/ }).first();
@@ -150,7 +169,7 @@ test('primary links are at least 44px tall on touch devices', async ({ page }, i
   for (const url of await pagesToCheck(page)) {
     await page.goto(url);
     const small = await page.evaluate(() => {
-      const sel = '.item__title a, .btn, .back, .copy';
+      const sel = '.item__title a, .btn, .back, .copy, .about__link';
       return [...document.querySelectorAll(sel)].map((el) => ({ t: el.textContent.trim(), h: el.getBoundingClientRect().height })).filter((x) => x.h < 44);
     });
     expect(small, `small targets on ${url}`).toEqual([]);
@@ -177,11 +196,13 @@ test('404 page exists and the server returns 404 status', async ({ page, request
   await expect(page.getByRole('link', { name: 'Back to the index' })).toBeVisible();
 });
 
-test('manifest is served', async ({ request }) => {
+test('manifest is served with the site entry separate from projects', async ({ request }) => {
   const res = await request.get('/projects.json');
   expect(res.status()).toBe(200);
   const m = await res.json();
-  expect(m.projects.at(-1).slug).toBe('000');
-  expect(Array.isArray(m.projects.at(-1).prompts)).toBe(true);
-  expect(m.projects.at(-1).promptCount).toBe(m.projects.at(-1).prompts.length);
+  expect(m.projects.some((p) => p.slug === '000')).toBe(false);
+  expect(m.count).toBe(m.projects.length);
+  expect(m.site.slug).toBe('000');
+  expect(m.site.prompts.map(norm)).toEqual(promptsFor('000'));
+  expect(m.site.promptCount).toBe(m.site.prompts.length);
 });
