@@ -184,6 +184,9 @@ export function loadProjects(root) {
     if (p.status === 'published') {
       if (!prompt.trim()) errors.push(`${rel}/PROMPT.md: published projects need a non-empty prompt`);
       if (typeof p.summary === 'string' && !p.summary.trim()) err('published projects need a "summary"');
+      if (!Array.isArray(p.sessions) || !p.sessions.some((s) => s && s.startedAt)) {
+        err('published projects need "sessions" with at least one started session (npm run timer -- start <slug>)');
+      }
     }
     if (errors.length === before && fs.existsSync(pf)) {
       const prompts = [prompt, ...readFollowUps(path.join(dir, name)).map((x) => x.text)];

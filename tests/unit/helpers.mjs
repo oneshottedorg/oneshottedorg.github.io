@@ -11,7 +11,8 @@ export function tmpRoot(prompt = 'Root prompt text.') {
 export function goodProject(over = {}) {
   return {
     slug: 'demo-one', number: 1, title: 'Demo One', summary: 'A demo.', date: '2026-01-02',
-    model: 'Claude Test', agents: [{ model: 'Claude Test', role: 'orchestrator', did: 'built it' }], tags: ['demo'], entry: 'index.html', status: 'published', ...over,
+    model: 'Claude Test', agents: [{ model: 'Claude Test', role: 'orchestrator', did: 'built it' }], tags: ['demo'], entry: 'index.html', status: 'published',
+    sessions: [{ prompt: 1, startedAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:10:00Z' }], ...over,
   };
 }
 

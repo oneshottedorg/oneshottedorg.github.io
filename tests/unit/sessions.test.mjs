@@ -47,14 +47,14 @@ test('sessionProblems validates shape and UTC strings', () => {
   assert.ok(sessionProblems([S(1, '02:00:00', '01:00:00')]).length > 0);
 });
 
-test('manifest carries sessions and buildSeconds; projects without sessions still build', () => {
+test('manifest carries sessions and buildSeconds; drafts without sessions still build', () => {
   const root = tmpRoot();
   try {
     fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ sessions: [S(1, '01:00:00', '01:10:00'), S(2, '01:05:00', '01:20:00')] }));
     addProject(root, { slug: 'alpha', number: 1, sessions: [S(1, '01:00:00', '01:00:42')] });
-    addProject(root, { slug: 'beta', number: 2 });
-    addProject(root, { slug: 'gamma', number: 3, sessions: [S(1, '01:00:00', null)] });
-    const m = build({ root, out: path.join(root, '_site'), quiet: true });
+    addProject(root, { slug: 'beta', number: 2, status: 'draft', sessions: undefined });
+    addProject(root, { slug: 'gamma', number: 3, status: 'draft', sessions: [S(1, '01:00:00', null)] });
+    const m = build({ root, out: path.join(root, '_site'), quiet: true, includeDrafts: true });
     assert.equal(m.site.buildSeconds, 1200);
     assert.equal(m.site.sessions.length, 2);
     const by = Object.fromEntries(m.projects.map((p) => [p.slug, p]));
@@ -119,7 +119,7 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 test('timer start/stop on a project preserves other keys and formatting', () => {
   const root = tmpRoot();
   try {
-    const dir = addProject(root, { slug: 'alpha', number: 1 }, { followUps: ['Two.', 'Three.'] });
+    const dir = addProject(root, { slug: 'alpha', number: 1, sessions: undefined }, { followUps: ['Two.', 'Three.'] });
     const pj = path.join(dir, 'project.json');
     const before = readJson(pj);
     const r = startTimer(root, 'alpha', { now: '2026-12-12T01:00:00Z' });
@@ -168,4 +168,13 @@ test('timer rejects unknown projects', () => {
   try {
     assert.throws(() => startTimer(root, 'nope'), /does not exist/);
   } finally { cleanup(root); }
+});
+
+test('published projects without any session fail the build', () => {
+  const root = tmpRoot();
+  try {
+    addProject(root, { slug: 'alpha', number: 1, sessions: undefined });
+    assert.throws(() => build({ root, out: path.join(root, '_site'), quiet: true }), /started session/);
+    cleanup(root);
+  } catch (e) { cleanup(root); throw e; }
 });

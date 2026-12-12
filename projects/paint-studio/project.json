@@ -29,5 +29,12 @@
     "layers"
   ],
   "entry": "index.html",
-  "status": "published"
+  "status": "published",
+  "sessions": [
+    {
+      "prompt": 1,
+      "startedAt": "2026-12-12T01:50:14Z",
+      "finishedAt": "2026-12-12T02:13:52Z"
+    }
+  ]
 }
