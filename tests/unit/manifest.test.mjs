@@ -15,7 +15,7 @@ test('projects.json manifest shape', () => {
     assert.equal(typeof m.title, 'string');
     assert.equal(m.count, 3);
     assert.equal(m.projects.length, 3);
-    const keys = ['slug', 'number', 'title', 'summary', 'date', 'model', 'tags', 'entry', 'status', 'page', 'build', 'source', 'screenshot'];
+    const keys = ['slug', 'number', 'title', 'summary', 'date', 'model', 'tags', 'entry', 'status', 'agents', 'prompts', 'promptCount', 'page', 'build', 'source', 'screenshot'];
     for (const p of m.projects) {
       for (const k of keys) assert.ok(k in p, `missing ${k}`);
       assert.match(p.date, /^\d{4}-\d{2}-\d{2}$/);

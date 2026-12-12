@@ -21,7 +21,7 @@ test('builds with only the root entry and no config', () => {
     for (const f of ['index.html', 'p/000/index.html', '404.html', 'projects.json', '.nojekyll', 'assets/site.css']) {
       assert.ok(fs.existsSync(path.join(root, '_site', f)), `${f} missing`);
     }
-    assert.match(fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8'), /More soon/);
+    assert.match(fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8'), /Nothing here yet/);
   } finally { cleanup(root); }
 });
 
@@ -43,7 +43,7 @@ test('published project is rendered, copied; 000 is last; draft excluded', () =>
     assert.match(detail, /Beta &lt;b&gt;/);
     assert.match(detail, /tree\/main\/projects\/beta/);
     const home = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
-    assert.doesNotMatch(home, /More soon/);
+    assert.doesNotMatch(home, /Nothing here yet/);
   } finally { cleanup(root); }
 });
 
@@ -112,21 +112,21 @@ test('fails on duplicate numbers', () => {
 test('published project needs a prompt, summary and model', () => {
   const root = tmpRoot();
   try {
-    addProject(root, { summary: '', model: '' }, { prompt: '   ' });
+    addProject(root, { summary: '', agents: [] }, { prompt: '   ' });
     const msg = failing(root);
     assert.match(msg, /non-empty prompt/);
     assert.match(msg, /"summary"/);
-    assert.match(msg, /"model"/);
+    assert.match(msg, /"agents"/);
   } finally { cleanup(root); }
 });
 
-test('prompt is rendered verbatim, including leading newline', () => {
+test('prompt is rendered in full, including leading newline', () => {
   const root = tmpRoot();
   try {
     addProject(root, {}, { prompt: '\nStart  with   spaces\r\nand CRLF' });
     run(root);
     const html = fs.readFileSync(path.join(root, '_site/p/demo-one/index.html'), 'utf8');
-    assert.match(html, /data-prompt tabindex="0">\n\nStart  with   spaces\nand CRLF<\/pre>/);
+    assert.match(html, /data-prompt tabindex="0" aria-label="Prompt">\n\nStart  with   spaces\nand CRLF<\/pre>/);
   } finally { cleanup(root); }
 });
 
@@ -136,8 +136,69 @@ test('uses site.config.json when present and rejects broken config', () => {
     fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ title: 'Custom Title', tagline: 'Tag line' }));
     run(root);
     const html = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(html, /<h1 class="masthead__title">Custom Title<\/h1>/);
+    assert.match(html, /<h1>Custom Title<\/h1>/);
     fs.writeFileSync(path.join(root, 'site.config.json'), '{');
     assert.match(failing(root), /site\.config\.json/);
+  } finally { cleanup(root); }
+});
+
+test('follow-up prompts are collected in numeric order and rendered in full', () => {
+  const root = tmpRoot();
+  try {
+    const long = 'x'.repeat(400) + ' END';
+    addProject(root, {}, { prompt: long, followUps: ['Second <b>', 'Third'] });
+    fs.mkdirSync(path.join(root, 'prompts'));
+    fs.writeFileSync(path.join(root, 'prompts/10.md'), 'ten');
+    fs.writeFileSync(path.join(root, 'prompts/2.md'), 'two');
+    const m = run(root);
+    const demo = m.projects.find((p) => p.slug === 'demo-one');
+    assert.deepEqual(demo.prompts, [long, 'Second <b>', 'Third']);
+    assert.equal(demo.promptCount, 3);
+    assert.deepEqual(m.projects.find((p) => p.slug === '000').prompts, ['Root prompt text.', 'two', 'ten']);
+    const detail = fs.readFileSync(path.join(root, '_site/p/demo-one/index.html'), 'utf8');
+    assert.match(detail, /Prompt 1/);
+    assert.match(detail, /Prompt 3/);
+    assert.match(detail, /Second &lt;b&gt;/);
+    const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
+    assert.match(home, /\+2 more prompts/);
+    assert.doesNotMatch(home, /END/);
+    assert.ok(!fs.existsSync(path.join(root, '_site/prompts')));
+  } finally { cleanup(root); }
+});
+
+test('agents are validated for published projects', () => {
+  const root = tmpRoot();
+  try {
+    addProject(root, { slug: 'a-one', number: 1, agents: [] });
+    addProject(root, { slug: 'a-two', number: 2, agents: [{ model: 'M', role: 'subagent', did: 'x' }] });
+    addProject(root, { slug: 'a-three', number: 3, agents: [{ model: 'M', role: 'orchestrator', did: 'x' }, { model: 'N', role: 'orchestrator', did: 'y' }] });
+    addProject(root, { slug: 'a-four', number: 4, agents: [{ model: '', role: 'boss', did: '' }] });
+    addProject(root, { slug: 'a-draft', number: 5, status: 'draft', agents: [] });
+    const msg = failing(root);
+    assert.match(msg, /a-one[^\n]*at least one/);
+    assert.match(msg, /a-two[^\n]*exactly one agent must be the orchestrator \(found 0\)/);
+    assert.match(msg, /a-three[^\n]*found 2/);
+    assert.match(msg, /a-four[^\n]*model/);
+    assert.match(msg, /a-four[^\n]*role/);
+    assert.match(msg, /a-four[^\n]*did/);
+    assert.doesNotMatch(msg, /a-draft/);
+  } finally { cleanup(root); }
+});
+
+test('agents render in a Built by list; orchestrator model shows in meta; config agents feed #000', () => {
+  const root = tmpRoot();
+  try {
+    addProject(root, { agents: [{ model: 'Claude Opus X', role: 'orchestrator', did: 'ran it' }, { model: 'Claude Haiku Y', role: 'subagent', did: 'wrote copy' }] });
+    fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ agents: [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }] }));
+    const m = run(root);
+    const detail = fs.readFileSync(path.join(root, '_site/p/demo-one/index.html'), 'utf8');
+    assert.match(detail, /Built by/);
+    assert.match(detail, /Claude Haiku Y[\s\S]*wrote copy/);
+    const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
+    assert.match(home, /Claude Opus X/);
+    assert.doesNotMatch(home, /Claude Haiku Y/);
+    assert.deepEqual(m.projects.find((p) => p.slug === '000').agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }]);
+    assert.equal(m.projects.find((p) => p.slug === 'demo-one').agents.length, 2);
+    assert.match(fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8'), /did cfg things/);
   } finally { cleanup(root); }
 });

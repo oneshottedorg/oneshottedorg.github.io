@@ -1,6 +1,6 @@
 ---
 name: oneshot
-description: Add a new one-shot project to the One Shotted Org archive, or refresh existing entries. Use when the user gives a prompt to one-shot ("/oneshot <prompt>", "one-shot this: ...") or asks to refresh descriptions/screenshots ("/oneshot refresh [slug]").
+description: Default workflow in this folder. Use for ANY request to build, code, make, change or fix something here — new projects, follow-ups on existing projects, changes to the archive site — and for "/oneshot <prompt>" or "/oneshot refresh [slug]".
 ---
 
 # /oneshot
@@ -20,14 +20,14 @@ You are the orchestrator. Delegate:
 4. **Build.** Launch `oneshot-builder` with: the slug, the verbatim prompt, and nothing else that changes the ask. It works only inside `projects/<slug>/`.
 5. **Verify it runs.** `npm run build && npm run serve`, open `http://localhost:4173/projects/<slug>/` in the built-in browser, check desktop + mobile (resize to 390x844), console errors. If broken, send the builder the concrete failure (SendMessage to the same agent). Fixing bugs is allowed; changing what the prompt asked for is not.
 6. **Describe.** Launch `oneshot-describer` with the slug. It fills `title`, `summary`, `tags` in `projects/<slug>/project.json`.
-7. **Finalize metadata** in `project.json`: `model` = the model that orchestrated (e.g. "Claude Opus 5.5"), `date` = today, `entry` = `index.html` (or `null` for non-web builds), `status` = `published`.
+7. **Finalize metadata** in `project.json`: `date` = today, `entry` = `index.html` (or `null` for non-web builds), `status` = `published`, and `agents` (see **Credits** below).
 8. **Screenshot.** `npm run screenshot -- <slug>`, then Read the PNG and confirm it shows the real build (not blank / loading). Retake if needed.
 9. **Test.** `npm run test:all`. Must be green, including the privacy scan.
 10. **Transcript (private).** `npm run transcript -- <slug>` → `transcripts/<slug>/` (gitignored, never commit). Re-run at the very end of the session so the copy is complete.
 11. **Commit + push** as `oneshottedorg` (repo-local git identity is already set):
     ```bash
     git add -A && git status --short   # confirm nothing under transcripts/ is staged
-    git commit -m "Add #NNN <title>"   # plus the attribution trailer
+    git commit -F <msgfile>            # "Add #NNN <title>" + credit trailers, see Credits
     GH_TOKEN=$(gh auth token --user oneshottedorg) git -c credential.helper= -c "credential.helper=!gh auth git-credential" push
     ```
     Never switch the global `gh` account; always scope the token to the command like above.
@@ -38,9 +38,44 @@ You are the orchestrator. Delegate:
 
 For one slug (or every published project if none given): run `oneshot-describer` to rewrite title/summary/tags from the prompt and current code, `npm run screenshot -- [slug]`, `npm run test:all`, commit "Refresh <slug>" and push as above. Never edit any `PROMPT.md`.
 
+## Mode C — follow-up prompt on an existing project (or the site itself, slug `000`)
+
+One prompt is the goal, but if the user sends more about an existing project:
+1. Write the user's message, as typed, to a temp file in the scratchpad, then `npm run prompt -- <slug> --file <tmp>` (appends `projects/<slug>/prompts/N.md`, or root `prompts/N.md` for `000`).
+2. Do the work (builder agent for project code, describer for copy).
+3. Verify, screenshot if visuals changed, `npm run test:all`, transcript, commit "Update #NNN: <what>", push, confirm deploy — same as Mode A steps 5–13.
+
+Every prompt shows in full on the project's page; the home list shows a short excerpt of prompt 1.
+
+## Credits — every model that touched it, exact version
+
+Track this as you go: every agent you run, its exact model and what it did.
+
+- **Your own model:** take the exact name from your system prompt (e.g. "Claude Opus 5.5"). You are the `orchestrator`.
+- **Subagents:** each must start its report with `Model: <exact model name>` (the agent definitions require it). Use what they report, never the alias (`sonnet`, `haiku`). If one doesn't say, ask it via SendMessage.
+- **project.json** `agents` (root #000 uses `site.config.json` `agents`): one entry per distinct model+role, merged across all prompts for that project:
+  ```json
+  "agents": [
+    { "model": "Claude Opus 5.5",   "role": "orchestrator", "did": "planned, reviewed, shipped" },
+    { "model": "Claude Sonnet 5.5", "role": "subagent",     "did": "built the game" },
+    { "model": "Claude Haiku 5.5",  "role": "subagent",     "did": "wrote title and summary" }
+  ]
+  ```
+  Exactly one orchestrator per project (if a later prompt ran under a different orchestrator model, add it as `"role": "orchestrator"` only if the build allows, otherwise note it in `did`). The build fails if this is missing on a published project.
+- **Commit message:** for each model that worked on *this commit*, one `Co-Authored-By` line and one `Agent` line. The repo's `commit-msg` hook (`.githooks/`, enabled via `git config core.hooksPath .githooks`) and the `commit credits` CI workflow reject commits without them:
+  ```
+  Add #004 Pixel weather
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+  Agent: Claude Opus 5.5 | orchestrator | planned, reviewed, shipped
+  Agent: Claude Sonnet 5.5 | subagent | built the page
+  ```
+  These replace the generic attribution line.
+
 ## Hard rules
 
-- `PROMPT.md` files are immutable once written. The root `PROMPT.md` is entry #000.
+- Prompt files (`PROMPT.md`, `prompts/N.md`) are immutable once written. The root `PROMPT.md` + `prompts/` are entry #000.
 - `transcripts/` stays gitignored until the user says otherwise.
 - No local paths, real names, emails, hostnames in any committed file or reply.
 - Builds should be static web (HTML/CSS/JS, relative paths) so they run on GitHub Pages, unless the prompt clearly demands otherwise — then set `entry: null` and include a `README.md` in the project folder on how to run it.

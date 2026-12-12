@@ -1,0 +1,15 @@
+#!/bin/sh
+# Every commit must credit the exact Claude model(s) that worked on it.
+# Format (one line per model, exact name):
+#   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+#   Agent: Claude Opus 5.5 | orchestrator | planned and reviewed
+#   Agent: Claude Sonnet 5.5 | subagent | built the page
+msg="$1"
+if ! grep -Eq '^Co-Authored-By: Claude [A-Z][a-z]+ [0-9]+(\.[0-9]+)? <noreply@anthropic\.com>$' "$msg"; then
+  echo "commit-msg: add a 'Co-Authored-By: Claude <Model> <version> <noreply@anthropic.com>' line for each model that worked on this commit." >&2
+  exit 1
+fi
+if ! grep -Eq '^Agent: Claude [A-Z][a-z]+ [0-9]+(\.[0-9]+)? \| (orchestrator|subagent) \| .+' "$msg"; then
+  echo "commit-msg: add 'Agent: Claude <Model> <version> | orchestrator|subagent | what it did' lines." >&2
+  exit 1
+fi

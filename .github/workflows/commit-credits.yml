@@ -1,0 +1,38 @@
+name: commit credits
+
+# Checks that every pushed commit names the exact Claude model(s) that worked on it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  credits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Co-Authored-By and Agent trailers
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          from="${BASE:-$BEFORE}"
+          if [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ]; then
+            range="HEAD"
+          else
+            range="$from..HEAD"
+          fi
+          # The first commit predates this rule.
+          legacy="45188f3"
+          fail=0
+          for c in $(git rev-list --no-merges "$range"); do
+            case "$c" in $legacy*) continue;; esac
+            git log -1 --format=%B "$c" > /tmp/msg
+            if ! sh .githooks/commit-msg /tmp/msg; then
+              echo "::error::commit ${c:0:7} is missing model credits"
+              fail=1
+            fi
+          done
+          exit $fail

@@ -32,6 +32,7 @@ export function scaffold(root, slug, title) {
     summary: '',
     date: new Date().toISOString().slice(0, 10),
     model: '',
+    agents: [],
     tags: [],
     entry: 'index.html',
     status: 'draft',
@@ -50,7 +51,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const p = scaffold(REPO, args[0], title);
     console.log(`Created projects/${p.slug}/ (number ${p.number}, draft).`);
-    console.log('Next: paste the prompt into PROMPT.md, add the build, fill project.json, set status to "published".');
+    console.log('Next: paste the prompt into PROMPT.md (follow-ups: npm run prompt), add the build, fill project.json, set status to "published".');
   } catch (e) {
     console.error(`Error: ${e.message}`);
     process.exit(1);

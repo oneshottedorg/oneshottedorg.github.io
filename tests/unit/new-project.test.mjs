@@ -15,6 +15,7 @@ test('scaffolds a draft with the next number', () => {
     const dir = path.join(root, 'projects', 'my-new-thing');
     const json = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
     assert.equal(json.status, 'draft');
+    assert.deepEqual(json.agents, []);
     assert.equal(json.title, 'My Thing');
     assert.equal(json.slug, 'my-new-thing');
     assert.match(json.date, /^\d{4}-\d{2}-\d{2}$/);

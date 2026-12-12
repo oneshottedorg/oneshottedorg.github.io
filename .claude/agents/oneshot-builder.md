@@ -14,4 +14,4 @@ Rules:
 - If the prompt cannot be a web page, build it anyway and add a `README.md` in the folder explaining how to run it; tell the orchestrator to set `entry: null`.
 - It must work on mobile and desktop, have no console errors, and respect the design quality bar: deliberate, not generic-AI looking.
 - Test it yourself (serve the folder, use Playwright or the browser tools) before reporting.
-- Report: what you built (2–3 lines), files, how you verified it, known limitations. No absolute paths.
+- Start your report with `Model: <your exact model name from your system prompt, e.g. Claude Sonnet 5.5>`. Then report: what you built (2–3 lines), files, how you verified it, known limitations. No absolute paths.

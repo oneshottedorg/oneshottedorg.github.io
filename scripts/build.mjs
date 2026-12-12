@@ -13,9 +13,9 @@ const ROOT_SLUG = '000';
 const DEFAULT_CONFIG = {
   title: 'One Shotted Org',
   tagline: 'Every build starts as a single prompt.',
-  intro: 'A public archive of projects an AI built from one prompt. Each entry shows the prompt exactly as it was written, and what came back.',
-  about: 'Nothing here is edited after the fact. The prompt is the whole brief; the build is whatever the AI made of it.',
-  footer: 'Prompts verbatim. Builds unedited.',
+  intro: 'A public archive of projects an AI built from a prompt. Each entry shows the prompt as it was written, and what came back.',
+  about: 'Nothing here is edited after the fact.',
+  footer: 'Made by oneshottedorg.',
   date: '2026-12-11',
   model: 'Claude',
 };
@@ -33,12 +33,50 @@ const pad = (n) => String(n).padStart(3, '0');
 
 export function readConfig(root) {
   const file = path.join(root, 'site.config.json');
-  if (!fs.existsSync(file)) return { ...DEFAULT_CONFIG };
+  if (!fs.existsSync(file)) return { ...DEFAULT_CONFIG, agents: [] };
   let raw;
   try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new BuildError([`site.config.json: invalid JSON (${e.message})`]); }
   const cfg = { ...DEFAULT_CONFIG };
   for (const k of Object.keys(DEFAULT_CONFIG)) if (typeof raw[k] === 'string' && raw[k].trim()) cfg[k] = raw[k];
+  cfg.agents = Array.isArray(raw.agents) ? raw.agents.filter((a) => a && typeof a === 'object').map(cleanAgent) : [];
   return cfg;
+}
+
+const ROLES = ['orchestrator', 'subagent'];
+const cleanAgent = (a) => ({ model: String(a.model ?? ''), role: String(a.role ?? ''), did: String(a.did ?? '') });
+
+/** Problems with an agents array, as messages (empty when valid for a published entry). */
+export function agentProblems(agents) {
+  if (!Array.isArray(agents)) return ['"agents" must be an array'];
+  const out = [];
+  if (agents.length < 1) out.push('published projects need at least one entry in "agents"');
+  agents.forEach((a, i) => {
+    if (!a || typeof a !== 'object') { out.push(`agents[${i}] must be an object`); return; }
+    if (typeof a.model !== 'string' || !a.model.trim()) out.push(`agents[${i}].model must be a non-empty string`);
+    if (!ROLES.includes(a.role)) out.push(`agents[${i}].role must be "orchestrator" or "subagent"`);
+    if (typeof a.did !== 'string' || !a.did.trim()) out.push(`agents[${i}].did must be a non-empty string`);
+  });
+  const orch = agents.filter((a) => a && a.role === 'orchestrator').length;
+  if (agents.length && orch !== 1) out.push(`exactly one agent must be the orchestrator (found ${orch})`);
+  return out;
+}
+
+const displayModel = (e) => e.agents?.find((a) => a.role === 'orchestrator')?.model || e.model || '';
+
+/**
+ * Follow-up prompts for a folder: <dir>/prompts/2.md, 3.md, ... in numeric order.
+ * Returns [{ n, text }]. Empty files are skipped.
+ */
+export function readFollowUps(dir) {
+  const pdir = path.join(dir, 'prompts');
+  if (!fs.existsSync(pdir)) return [];
+  return fs.readdirSync(pdir)
+    .map((f) => /^(\d+)\.md$/.exec(f))
+    .filter((m) => m && Number(m[1]) >= 2)
+    .map((m) => ({ n: Number(m[1]), file: m[0] }))
+    .sort((a, b) => a.n - b.n)
+    .map(({ n, file }) => ({ n, text: lf(fs.readFileSync(path.join(pdir, file), 'utf8')) }))
+    .filter((x) => x.text.trim());
 }
 
 /** Load + validate projects/*. Returns { projects, errors }. */
@@ -64,7 +102,9 @@ export function loadProjects(root) {
     if (typeof p.title !== 'string' || !p.title.trim()) err('"title" must be a non-empty string');
     if (typeof p.summary !== 'string') err('"summary" must be a string');
     if (typeof p.date !== 'string' || !DATE_RE.test(p.date) || Number.isNaN(Date.parse(p.date))) err('"date" must be YYYY-MM-DD');
-    if (typeof p.model !== 'string') err('"model" must be a string');
+    if (p.model !== undefined && typeof p.model !== 'string') err('"model" must be a string');
+    if (p.agents !== undefined && !Array.isArray(p.agents)) err('"agents" must be an array');
+    if (p.status === 'published') for (const m of agentProblems(p.agents ?? [])) err(m);
     if (!Array.isArray(p.tags) || p.tags.some((t) => typeof t !== 'string')) err('"tags" must be an array of strings');
     if (p.entry !== null && typeof p.entry !== 'string') err('"entry" must be a file name or null');
     if (!['draft', 'published'].includes(p.status)) err('"status" must be "draft" or "published"');
@@ -80,9 +120,11 @@ export function loadProjects(root) {
     if (p.status === 'published') {
       if (!prompt.trim()) errors.push(`${rel}/PROMPT.md: published projects need a non-empty prompt`);
       if (typeof p.summary === 'string' && !p.summary.trim()) err('published projects need a "summary"');
-      if (typeof p.model === 'string' && !p.model.trim()) err('published projects need a "model"');
     }
-    if (errors.length === before && fs.existsSync(pf)) projects.push({ ...p, prompt, tags: p.tags.slice() });
+    if (errors.length === before && fs.existsSync(pf)) {
+      const prompts = [prompt, ...readFollowUps(path.join(dir, name)).map((x) => x.text)];
+      projects.push({ ...p, model: p.model ?? '', agents: Array.isArray(p.agents) ? p.agents.filter((a) => a && typeof a === 'object').map(cleanAgent) : [], prompts, tags: p.tags.slice() });
+    }
   }
   const seenSlug = new Map();
   const seenNum = new Map();
@@ -97,9 +139,7 @@ export function loadProjects(root) {
 
 // ---------- templates ----------
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap';
-
-function excerpt(text, max = 220) {
+function excerpt(text, max = 160) {
   const flat = text.replace(/\s+/g, ' ').trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);
@@ -124,148 +164,120 @@ function head({ title, description, path: urlPath, image, withScript }) {
 <meta property="og:url" content="${esc(url)}">
 ${image ? `<meta property="og:image" content="${esc(SITE_URL + image)}">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${esc(SITE_URL + image)}">` : '<meta name="twitter:card" content="summary">'}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="${FONTS}">
 <link rel="stylesheet" href="/assets/site.css">
 ${withScript ? '<script src="/assets/site.js" defer></script>\n' : ''}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="page">
 `;
 }
 
-function topbar(cfg, { back } = {}) {
-  return `<header class="topbar">
-  <div class="wrap topbar__in">
-    ${back ? '<a class="back" href="/">&larr; Index</a>' : '<a class="brand" href="/">oneshottedorg</a>'}
-    <nav aria-label="Site"><a href="${REPO_URL}">Source on GitHub</a></nav>
-  </div>
-</header>
-`;
-}
-
-function footer(cfg, { about } = {}) {
+function footer(cfg) {
   return `<footer class="foot">
-  <div class="wrap foot__in">
-    ${about ? `<p class="foot__about">${esc(cfg.about)}</p>` : ''}
-    <p class="foot__line">${esc(cfg.footer)} &middot; <a href="${REPO_URL}">oneshottedorg</a></p>
-  </div>
+  <p>${esc(cfg.footer)} <a href="${REPO_URL}">Source on GitHub</a></p>
 </footer>
+</div>
 </body>
 </html>
 `;
 }
 
-function thumb(e, cls = 'thumb') {
-  if (e.screenshot) {
-    return `<img class="${cls}__img" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" loading="lazy" decoding="async">`;
-  }
-  return `<div class="${cls}__none" aria-hidden="true"><span>No preview yet</span></div>`;
+function meta(e, { withTags = false } = {}) {
+  const parts = [`<span class="num">#${pad(e.number)}</span>`, `<time datetime="${esc(e.date)}">${esc(e.date)}</time>`];
+  if (displayModel(e)) parts.push(esc(displayModel(e)));
+  if (withTags && e.tags.length) parts.push(e.tags.map(esc).join(', '));
+  return `<p class="meta">${parts.join(' &middot; ')}</p>`;
 }
 
-function tagList(tags) {
-  return tags.length ? `<ul class="tags">${tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-}
-
-function row(e) {
-  return `<li class="entry">
-  <p class="num">${pad(e.number)}</p>
-  <div class="entry__body">
-    <h3 class="entry__title"><a href="${e.pageUrl}">${esc(e.title)}</a></h3>
-    <p class="meta"><time datetime="${esc(e.date)}">${esc(e.date)}</time>${e.model ? ` &middot; ${esc(e.model)}` : ''}</p>
-    <blockquote class="pull"><p>&ldquo;${esc(excerpt(e.prompt))}&rdquo;</p></blockquote>
-    ${tagList(e.tags)}
+function item(e) {
+  const more = e.prompts.length - 1;
+  const thumb = e.screenshot
+    ? `<img src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" loading="lazy" decoding="async">`
+    : '';
+  return `<li class="item">
+  <div class="item__thumb">${thumb}</div>
+  <div class="item__body">
+    <h2 class="item__title"><a href="${e.pageUrl}">${esc(e.title)}</a></h2>
+    ${meta(e)}
+    ${e.summary ? `<p class="item__summary">${esc(e.summary)}</p>` : ''}
+    <p class="item__prompt">${esc(excerpt(e.prompts[0]))}${more > 0 ? ` <span class="more">+${more} more prompt${more === 1 ? '' : 's'}</span>` : ''}</p>
   </div>
-  <div class="thumb">${thumb(e)}</div>
 </li>`;
 }
 
 function renderHome(cfg, entries, published) {
-  const n = published.length;
-  const meta = n === 0 ? 'No projects yet' : `${n} project${n === 1 ? '' : 's'}`;
-  const pending = n === 0
-    ? `<li class="entry entry--pending">
-  <p class="num">${pad(1)}</p>
-  <div class="entry__body"><p class="pending">More soon &mdash; each one is a single prompt.</p></div>
-  <div class="thumb"><div class="thumb__none" aria-hidden="true"><span>Reserved</span></div></div>
-</li>` : '';
+  const empty = published.length === 0 ? '<p class="empty">Nothing here yet.</p>\n' : '';
   return head({ title: cfg.title, description: `${cfg.tagline} ${cfg.intro}`, path: '/', image: entries.find((e) => e.screenshot && e.number === 0)?.screenshot })
-    + topbar(cfg)
     + `<main id="main">
-<section class="masthead">
-  <div class="wrap">
-    <h1 class="masthead__title">${esc(cfg.title)}</h1>
-    <div class="masthead__sub">
-      <p class="masthead__tag">${esc(cfg.tagline)}</p>
-      <p class="masthead__meta">${meta} &middot; 1 prompt each</p>
-    </div>
-    <p class="masthead__intro">${esc(cfg.intro)}</p>
-  </div>
-</section>
-<section class="index" aria-labelledby="index-h">
-  <div class="wrap">
-    <h2 id="index-h" class="visually-hidden">Index of projects</h2>
-    <div class="index__head" aria-hidden="true"><span>No.</span><span>Entry &amp; prompt</span><span>Build</span></div>
-    <ol class="entries">
-${pending}
-${entries.map(row).join('\n')}
-    </ol>
-  </div>
-</section>
+<header class="intro">
+  <h1>${esc(cfg.title)}</h1>
+  <p class="intro__tag">${esc(cfg.tagline)}</p>
+  <p>${esc(cfg.intro)}</p>
+</header>
+${empty}<ol class="items">
+${entries.map(item).join('\n')}
+</ol>
 </main>
-` + footer(cfg, { about: true });
+` + footer(cfg);
+}
+
+function promptBlock(text, i, total) {
+  const shown = text.startsWith('\n') ? '\n' + text : text;
+  const label = total > 1 ? `Prompt ${i + 1}` : 'Prompt';
+  const tag = total > 1 ? 'h3' : 'h2';
+  return `<div class="prompt">
+  <div class="prompt__head">
+    ${total > 1 ? `<${tag} class="prompt__label">${label}</${tag}>` : '<span></span>'}
+    <span data-copy-slot></span>
+  </div>
+  <pre class="prompt__text" data-prompt tabindex="0" aria-label="${label}">${esc(shown)}</pre>
+</div>`;
+}
+
+function builtBy(e) {
+  if (!e.agents.length) return '';
+  return `<section class="agents" aria-labelledby="agents-h">
+    <h2 id="agents-h">Built by</h2>
+    <ul class="agents__list">
+${e.agents.map((a) => `      <li><span class="agents__model">${esc(a.model)}</span> &mdash; <span class="agents__role">${esc(a.role)}</span> &mdash; <span class="agents__did">${esc(a.did)}</span></li>`).join('\n')}
+    </ul>
+  </section>`;
 }
 
 function renderDetail(cfg, e) {
-  const prompt = e.prompt.startsWith('\n') ? '\n' + e.prompt : e.prompt;
   const open = e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build</a>` : '';
-  return head({ title: `${pad(e.number)} ${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompt, 160), path: e.pageUrl, image: e.screenshot, withScript: true })
-    + topbar(cfg, { back: true })
+  const total = e.prompts.length;
+  const blocks = e.prompts.map((t, i) => promptBlock(t, i, total)).join('\n');
+  const heading = total > 1 ? '<h2 id="prompts-h">Prompts</h2>' : '<h2 id="prompts-h" class="visually-hidden">Prompt</h2>';
+  return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot, withScript: true })
     + `<main id="main">
+<p class="crumb"><a class="back" href="/">&larr; All projects</a></p>
 <article class="detail">
-  <div class="wrap">
-    <header class="detail__head">
-      <p class="num num--lg">${pad(e.number)}</p>
-      <h1 class="detail__title">${esc(e.title)}</h1>
-    </header>
-    <dl class="strip">
-      <div><dt>Date</dt><dd><time datetime="${esc(e.date)}">${esc(e.date)}</time></dd></div>
-      <div><dt>Model</dt><dd>${esc(e.model || 'Unknown')}</dd></div>
-      <div><dt>Tags</dt><dd>${e.tags.length ? e.tags.map(esc).join(', ') : 'None'}</dd></div>
-    </dl>
-    <p class="actions">
-      ${open}
-      <a class="btn" href="${esc(e.sourceUrl)}">View source</a>
-    </p>
-    ${e.summary ? `<p class="detail__summary">${esc(e.summary)}</p>` : ''}
-    <section class="prompt" aria-labelledby="prompt-h">
-      <div class="prompt__head">
-        <h2 id="prompt-h">The prompt</h2>
-        <span data-copy-slot></span>
-      </div>
-      <pre class="prompt__text" data-prompt tabindex="0">${esc(prompt)}</pre>
-    </section>
-    <figure class="shot">
-      ${e.screenshot ? `<img src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async">` : '<div class="shot__none" aria-hidden="true"><span>No screenshot yet</span></div>'}
-      <figcaption>${e.screenshot ? 'What it looked like on arrival, 1280&times;800.' : 'A screenshot is added once the build exists.'}</figcaption>
-    </figure>
-  </div>
+  <h1>${esc(e.title)}</h1>
+  ${meta(e, { withTags: true })}
+  <p class="actions">
+    ${open}
+    <a class="btn" href="${esc(e.sourceUrl)}">Source on GitHub</a>
+  </p>
+  ${e.summary ? `<p class="detail__summary">${esc(e.summary)}</p>` : ''}
+  ${builtBy(e)}
+  ${e.screenshot ? `<img class="shot" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async">` : ''}
+  <section class="prompts" aria-labelledby="prompts-h">
+    ${heading}
+${blocks}
+  </section>
 </article>
 </main>
 ` + footer(cfg);
 }
 
 function render404(cfg) {
-  return head({ title: `Not found — ${cfg.title}`, description: 'That page is not in the archive.', path: '/404.html' })
-    + topbar(cfg)
+  return head({ title: `Not found — ${cfg.title}`, description: 'That page is not here.', path: '/404.html' })
     + `<main id="main">
-<section class="masthead">
-  <div class="wrap">
-    <p class="num num--lg">404</p>
-    <h1 class="masthead__title masthead__title--sm">Not in the archive.</h1>
-    <p class="masthead__intro"><a class="btn btn--primary" href="/">Back to the index</a></p>
-  </div>
-</section>
+<header class="intro">
+  <h1>Page not found</h1>
+  <p><a class="btn btn--primary" href="/">Back to the index</a></p>
+</header>
 </main>
 ` + footer(cfg);
 }
@@ -273,7 +285,7 @@ function render404(cfg) {
 // ---------- build ----------
 
 /**
- * root: folder holding PROMPT.md, site.config.json, projects/
+ * root: folder holding PROMPT.md, prompts/, site.config.json, projects/
  * srcDir: folder holding assets/ (defaults to this repo's src)
  * out: output folder (defaults to <root>/_site)
  */
@@ -306,8 +318,8 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
   };
   const list = visible.map(toEntry).sort((a, b) => b.number - a.number);
   const rootEntry = {
-    slug: ROOT_SLUG, number: 0, title: cfg.title, summary: cfg.intro, date: cfg.date, model: cfg.model,
-    tags: ['gallery', 'meta'], entry: '/', status: 'published', prompt: rootPrompt,
+    slug: ROOT_SLUG, number: 0, title: cfg.title, summary: cfg.intro, date: cfg.date, model: cfg.model, agents: cfg.agents,
+    tags: ['gallery', 'meta'], entry: '/', status: 'published', prompts: [rootPrompt, ...readFollowUps(root).map((x) => x.text)],
     pageUrl: `/p/${ROOT_SLUG}/`, entryUrl: '/', buildUrl: '/', sourceUrl: REPO_URL, screenshot: homeShot,
   };
   const entries = [...list, rootEntry];
@@ -325,6 +337,7 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
   write('404.html', render404(cfg));
   write('.nojekyll', '');
   if (fs.existsSync(path.join(srcDir, 'assets'))) fs.cpSync(path.join(srcDir, 'assets'), path.join(out, 'assets'), { recursive: true });
+  // Only projects/<slug>/ is copied; the repo-root prompts/ folder never goes into the site.
   for (const p of visible) fs.cpSync(path.join(root, 'projects', p.slug), path.join(out, 'projects', p.slug), { recursive: true });
 
   const manifest = {
@@ -335,6 +348,7 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
     projects: entries.map((e) => ({
       slug: e.slug, number: e.number, title: e.title, summary: e.summary, date: e.date, model: e.model,
       tags: e.tags, entry: e.slug === ROOT_SLUG ? '/' : e.entry, status: e.status,
+      agents: e.agents, prompts: e.prompts, promptCount: e.prompts.length,
       page: e.pageUrl, build: e.entryUrl, source: e.sourceUrl, screenshot: e.screenshot,
     })),
   };

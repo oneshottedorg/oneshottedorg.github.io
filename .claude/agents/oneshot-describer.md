@@ -14,4 +14,4 @@ You write the public-facing metadata for one project in the One Shotted Org arch
 3. Voice: dry, specific, no emoji, no exclamation marks, no words like "seamless", "stunning", "powerful", "unleash".
 4. Never edit `PROMPT.md`. Never include names, emails, paths or personal details.
 
-Reply with the new title and summary only.
+Reply with `Model: <your exact model name from your system prompt, e.g. Claude Haiku 5.5>` on the first line, then the new title and summary.

@@ -1,43 +1,43 @@
 # One Shotted Org
 
-Every project here was built by AI from a single prompt, shown exactly as written.
+Projects built by AI from a single prompt, with the prompt shown next to the result.
 
 Live archive: https://oneshottedorg.github.io/
 
 ## The rule
 
-- One prompt per project. No follow-ups, no corrections, no hand edits.
-- The prompt is shown verbatim, next to what got built.
-- Prompts are never edited after the fact. Flaws stay in.
+- One prompt per project is the goal.
+- Some projects needed follow-ups. Those are listed in full, in order, after the first prompt.
+- The archive site itself (#000) took more than one prompt, and says so.
+- Prompts are not edited after the fact. Flaws stay in.
 
 ## Repo layout
 
 - `projects/<slug>/` one folder per project:
   - `project.json` site metadata
-  - `PROMPT.md` the prompt, verbatim
+  - `PROMPT.md` the prompt
+  - `prompts/2.md`, `prompts/3.md`… follow-up prompts, if any
   - `screenshot.png` the build, as captured
   - the build itself
+- `PROMPT.md` at the root is entry #000, the archive site itself
+- `prompts/` follow-up prompts for #000, if any
 - `src/` site source
-- `scripts/` new-project, screenshot and build tooling
+- `scripts/` new-project, prompt, screenshot and build tooling
 - `tests/` unit, privacy and Playwright tests (desktop and mobile)
 - `transcripts/` saved chat transcripts. Gitignored, not published.
-- `PROMPT.md` at the root is entry #000, the archive site itself.
 
 ## Adding a project
 
-In Claude Code, in this folder, run the project skill:
+In Claude Code, in this folder, describe what you want built. The CLAUDE.md here sends it through the `oneshot` skill automatically. `/oneshot <prompt>` also works.
 
-```
-/oneshot <your prompt>
-```
-
-Manual fallback:
+Manual:
 
 1. `npm run new -- <slug>`
-2. Paste the prompt into `projects/<slug>/PROMPT.md`, verbatim.
+2. Put the prompt in `projects/<slug>/PROMPT.md`.
 3. Build the project in its folder.
-4. `npm run screenshot -- <slug>`
-5. `npm run test:all`
+4. For any follow-up prompt: `npm run prompt -- <slug> --file <path>`
+5. `npm run screenshot -- <slug>`
+6. `npm run test:all`
 
 ## Local dev
 

@@ -1,9 +1,26 @@
 {
   "title": "One Shotted Org",
-  "tagline": "One prompt, no follow-ups, flaws included.",
-  "intro": "Each project here is built by AI from a single prompt. No follow-up messages, no corrections, and the prompt is shown exactly as it was written.",
-  "about": "An orchestrating model hands the coding and writing to other agents, runs the tests, and publishes what passes. The prompt is never edited after the fact. Whatever got built is shown as it is, flaws included.",
+  "tagline": "One prompt per project. Nothing edited.",
+  "intro": "Each project was built by AI from one prompt, shown in full, with any follow-ups listed after it.",
+  "about": "An AI orchestrator hands the work to other agents, runs the tests and publishes what passes. Nothing is edited afterward, flaws included.",
   "footer": "Made by oneshottedorg.",
   "date": "2026-12-11",
-  "model": "Claude Opus 5.5"
+  "model": "Claude Opus 5.5",
+  "agents": [
+    {
+      "model": "Claude Opus 5.5",
+      "role": "orchestrator",
+      "did": "Read the prompts, planned the repo, wrote the oneshot skill and agent definitions, set up GitHub and Pages, reviewed and shipped"
+    },
+    {
+      "model": "Claude Sonnet 5.5",
+      "role": "subagent",
+      "did": "Built the site, build scripts, tests and CI; did the redesign"
+    },
+    {
+      "model": "Claude Haiku 5.5",
+      "role": "subagent",
+      "did": "Wrote the README and site copy"
+    }
+  ]
 }
