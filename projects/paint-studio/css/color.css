@@ -1,0 +1,145 @@
+/* Color picker and swatches for Paint Studio. Classes: cp- (ColorPicker), sw- (Swatches). */
+
+.cp-root,
+.sw-root {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--ink, #e8e2d8);
+  font: 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- ColorPicker ---------- */
+
+.cp-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-sv,
+.cp-hue {
+  display: block;
+  box-sizing: content-box;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 6px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 0 0 1px var(--line, #3a3530);
+}
+
+.cp-sv {
+  cursor: crosshair;
+}
+
+.cp-hue {
+  border-radius: 4px;
+  cursor: ew-resize;
+}
+
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-preview {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: #1e1e1e;
+  box-shadow: 0 0 0 1px var(--line, #3a3530), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.cp-hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line, #3a3530);
+  border-radius: 6px;
+  background: var(--panel, #1f1c1a);
+  color: inherit;
+  font: 13px/1 ui-monospace, Menlo, Consolas, monospace;
+  text-transform: lowercase;
+}
+
+.cp-hex:focus-visible,
+.cp-sv:focus-visible,
+.cp-hue:focus-visible {
+  outline: 2px solid var(--accent, #e0a458);
+  outline-offset: 2px;
+}
+
+/* ---------- Swatches ---------- */
+
+.sw-root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sw-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.sw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+  gap: 5px;
+}
+
+.sw-recent {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+}
+
+.sw-swatch {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 26px;
+  aspect-ratio: 1 / 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+  transition: transform 0.12s ease;
+}
+
+.sw-swatch:hover {
+  transform: scale(1.08);
+}
+
+.sw-swatch:focus-visible {
+  outline: 2px solid var(--accent, #e0a458);
+  outline-offset: 2px;
+}
+
+.sw-empty {
+  grid-column: 1 / -1;
+  opacity: 0.6;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-swatch {
+    transition: none;
+  }
+  .sw-swatch:hover {
+    transform: none;
+  }
+}

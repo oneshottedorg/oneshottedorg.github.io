@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14120f">
+<meta name="description" content="Paint Studio: a fast, pressure-sensitive painting app with layers, blend modes, symmetry and PNG export. Runs entirely in your browser.">
+<title>Paint Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314120f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ff6a3d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/color.css">
+</head>
+<body data-tool="brush">
+<div id="app">
+
+  <header id="top">
+    <div class="brand" aria-label="Paint Studio"><span class="mark"></span><span class="wordmark">Paint <em>Studio</em></span></div>
+    <div class="grp">
+      <button class="btn" id="btn-file" aria-haspopup="menu" aria-expanded="false"><i data-ic="file"></i><span class="lbl">File</span></button>
+      <button class="btn ic" id="btn-undo" data-ic="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
+      <button class="btn ic" id="btn-redo" data-ic="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled></button>
+    </div>
+    <div class="sp"></div>
+    <div class="grp">
+      <button class="btn" id="btn-sym" aria-haspopup="menu" aria-expanded="false" title="Symmetry"><i data-ic="sym"></i><span class="lbl" id="sym-lbl">Symmetry</span></button>
+      <button class="btn ic hide-m" id="btn-zout" data-ic="zoomout" title="Zoom out (-)" aria-label="Zoom out"></button>
+      <button class="btn zoomlbl" id="btn-view" aria-haspopup="menu" aria-expanded="false" title="View options">100%</button>
+      <button class="btn ic hide-m" id="btn-zin" data-ic="zoomin" title="Zoom in (+)" aria-label="Zoom in"></button>
+      <button class="btn ic" id="btn-fit" data-ic="fit" title="Fit to screen (0)" aria-label="Fit to screen"></button>
+      <button class="btn ic hide-m" id="btn-hideui" data-ic="hideui" title="Hide interface (Tab)" aria-label="Hide interface"></button>
+    </div>
+
+    <div class="menu" id="menu-file" role="menu" hidden>
+      <button role="menuitem" data-act="new"><i data-ic="plus"></i>New canvas...</button>
+      <button role="menuitem" data-act="import"><i data-ic="upload"></i>Import image as layer...</button>
+      <button role="menuitem" data-act="export"><i data-ic="download"></i>Export...<kbd>Ctrl S</kbd></button>
+      <hr>
+      <button role="menuitem" data-act="clearlayer"><i data-ic="clear"></i>Clear layer</button>
+      <button role="menuitem" data-act="shortcuts"><i data-ic="help"></i>Shortcuts<kbd>?</kbd></button>
+    </div>
+    <div class="menu" id="menu-sym" role="menu" hidden>
+      <div class="seg wrap" id="sym-modes"></div>
+      <label class="sl" id="sym-n-wrap"><span class="sl-l">Segments</span><input type="range" id="sym-n" min="3" max="12" step="1" value="6"><output>6</output></label>
+    </div>
+    <div class="menu" id="menu-view" role="menu" hidden>
+      <div class="row2">
+        <button class="btn sm" data-act="zoom100">100%</button>
+        <button class="btn sm" data-act="fit">Fit</button>
+        <button class="btn sm" data-act="flip"><i data-ic="flip"></i>Flip view</button>
+      </div>
+      <label class="sl"><span class="sl-l">Rotate</span><input type="range" id="rot-range" min="-180" max="180" step="1" value="0"><output id="rot-out">0&deg;</output></label>
+      <button class="btn sm" data-act="rot0"><i data-ic="rotate"></i>Reset rotation</button>
+      <p class="hint">Hold <kbd>R</kbd> and drag to rotate. Hold <kbd>Space</kbd> to pan. Two fingers pinch, pan and rotate.</p>
+    </div>
+  </header>
+
+  <div id="opt" role="toolbar" aria-label="Tool options"></div>
+
+  <nav id="tools" aria-label="Tools"></nav>
+
+  <main id="stage">
+    <canvas id="display" aria-label="Painting canvas"></canvas>
+    <div id="cursor" hidden></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <button class="btn ic" id="showui" data-ic="hideui" title="Show interface (Tab)" aria-label="Show interface" hidden></button>
+  </main>
+
+  <aside id="panels" aria-label="Panels">
+    <section class="panel" id="p-color" data-panel="color">
+      <h2><span>Color</span></h2>
+      <div class="pb">
+        <div class="pair">
+          <button class="chip" id="chip-fg" title="Primary color"><span></span></button>
+          <button class="chip bg" id="chip-bg" title="Secondary color (click to swap, X)"><span></span></button>
+          <button class="btn sm" id="btn-swap" title="Swap colors (X)">Swap</button>
+        </div>
+        <div id="picker"></div>
+        <div id="swatches"></div>
+      </div>
+    </section>
+    <section class="panel" id="p-brush" data-panel="brush">
+      <h2><span>Brush</span><button class="btn sm" id="btn-brush-reset" title="Reset this brush">Reset</button></h2>
+      <div class="pb">
+        <div class="presets" id="presets"></div>
+        <canvas id="bpreview" height="76"></canvas>
+        <div id="bsliders"></div>
+        <div class="toggles" id="btoggles"></div>
+      </div>
+    </section>
+    <section class="panel" id="p-layers" data-panel="layers">
+      <h2><span>Layers</span></h2>
+      <div class="pb">
+        <div class="ltools" id="ltools"></div>
+        <ul class="llist" id="llist" aria-label="Layer list"></ul>
+        <div class="lprops" id="lprops"></div>
+      </div>
+    </section>
+  </aside>
+
+  <footer id="status">
+    <span id="st-size"></span><span id="st-zoom"></span><span id="st-rot"></span><span class="sp"></span><span id="st-pos"></span><span id="st-tip">Alt: eyedropper &middot; Space: pan &middot; ? shortcuts</span>
+  </footer>
+
+  <nav id="dock" aria-label="Panels">
+    <button data-sheet="brush"><i data-ic="sliders"></i><span>Brush</span></button>
+    <button data-sheet="color"><i data-ic="palette"></i><span>Color</span><b id="dock-chip"></b></button>
+    <button data-sheet="layers"><i data-ic="layers"></i><span>Layers</span></button>
+  </nav>
+</div>
+
+<input type="file" id="file-in" accept="image/*" hidden>
+
+<dialog id="dlg-new">
+  <form method="dialog" id="form-new">
+    <h3>New canvas</h3>
+    <p class="note">This replaces your current painting. Export it first if you want to keep it.</p>
+    <div class="presetbtns" id="new-presets"></div>
+    <div class="fields">
+      <label>Width<input type="number" id="new-w" min="16" max="4096" value="1920"></label>
+      <label>Height<input type="number" id="new-h" min="16" max="4096" value="1080"></label>
+    </div>
+    <div class="seg" id="new-bg">
+      <label><input type="radio" name="bg" value="white" checked><span>White</span></label>
+      <label><input type="radio" name="bg" value="transparent"><span>Transparent</span></label>
+      <label><input type="radio" name="bg" value="color"><span>Color</span></label>
+      <input type="color" id="new-bgc" value="#f3ead8" aria-label="Background color">
+    </div>
+    <div class="actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="new-ok">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-export">
+  <form method="dialog" id="form-export">
+    <h3>Export</h3>
+    <div class="seg" id="exp-type">
+      <label><input type="radio" name="etype" value="png" checked><span>PNG</span></label>
+      <label><input type="radio" name="etype" value="jpg"><span>JPEG</span></label>
+    </div>
+    <label class="chk" id="exp-tr-wrap"><input type="checkbox" id="exp-tr"> Transparent background</label>
+    <label class="sl" id="exp-q-wrap" hidden><span class="sl-l">Quality</span><input type="range" id="exp-q" min="50" max="100" value="92"><output>92%</output></label>
+    <label class="fieldline">File name<input type="text" id="exp-name" value="painting" maxlength="60" autocomplete="off"></label>
+    <p class="note" id="exp-info"></p>
+    <div class="actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="exp-ok"><i data-ic="download"></i>Download</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-keys">
+  <form method="dialog">
+    <h3>Shortcuts</h3>
+    <div class="keys" id="keys-list"></div>
+    <div class="actions"><button class="btn primary" value="ok">Close</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

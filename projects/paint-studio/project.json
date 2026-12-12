@@ -1,0 +1,33 @@
+{
+  "slug": "paint-studio",
+  "number": 1,
+  "title": "Browser paint app with layers",
+  "summary": "A canvas painting app with eight brush presets, layers with blend modes, radial symmetry and PNG or JPEG export. It runs entirely in the browser with no backend.",
+  "date": "2026-12-11",
+  "model": "Claude Opus 5.5",
+  "agents": [
+    {
+      "model": "Claude Opus 5.5",
+      "role": "orchestrator",
+      "did": "planned research, wrote the spec and module contracts, split work across agents, reviewed, tested, shipped"
+    },
+    {
+      "model": "Claude Sonnet 5.5",
+      "role": "subagent",
+      "did": "built the brush engine, layers, history, view, input and studio UI"
+    },
+    {
+      "model": "Claude Haiku 5.5",
+      "role": "subagent",
+      "did": "researched painting apps, built the color picker, flood fill and export/autosave modules, wrote title and summary"
+    }
+  ],
+  "tags": [
+    "canvas",
+    "drawing",
+    "tool",
+    "layers"
+  ],
+  "entry": "index.html",
+  "status": "published"
+}
