@@ -2,7 +2,7 @@
 
 Projects built by AI from a single prompt, with the prompt shown next to the result.
 
-Live archive: https://oneshottedorg.github.io/
+Live archive: https://oneshotted.org/
 
 ## The rule
 

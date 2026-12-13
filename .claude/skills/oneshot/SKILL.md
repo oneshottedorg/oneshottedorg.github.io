@@ -38,7 +38,7 @@ Build time on the site comes from `sessions` (UTC only — never local times or 
     GH_TOKEN=$(gh auth token --user oneshottedorg) git -c credential.helper= -c "credential.helper=!gh auth git-credential" push
     ```
     Never switch the global `gh` account; always scope the token to the command like above.
-12. **Confirm deploy.** `GH_TOKEN=$(gh auth token --user oneshottedorg) gh run watch --repo oneshottedorg/oneshottedorg.github.io --exit-status` (background it), then check `https://oneshottedorg.github.io/p/<slug>/`.
+12. **Confirm deploy.** `GH_TOKEN=$(gh auth token --user oneshottedorg) gh run watch --repo oneshottedorg/oneshottedorg.github.io --exit-status` (background it), then check `https://oneshotted.org/p/<slug>/`.
 13. **Stop the clock.** `npm run timer -- stop <slug>`, commit "Record build time #NNN" (with credit trailers), push.
 14. **Report** to the user: live link, detail page link, one-line summary, build time, test result.
 

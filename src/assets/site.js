@@ -1,63 +1,68 @@
 (function () {
   var d = document;
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
 
-  // Top bar gains a background once the page scrolls.
-  var bar = d.querySelector('[data-bar]');
-  function onScroll() { if (bar) bar.classList.toggle('scrolled', window.scrollY > 8); }
-  onScroll();
-  addEventListener('scroll', onScroll, { passive: true });
-
-  // Scroll reveal. Without JS (or with reduced motion) everything is simply visible.
+  // Reveal on first scroll into view. Without JS (or with reduced motion) everything is simply visible.
   var items = d.querySelectorAll('[data-reveal]');
   if ('IntersectionObserver' in window && !reduce) {
     var io = new IntersectionObserver(function (entries) {
       var n = 0;
       entries.forEach(function (en) {
         if (!en.isIntersecting) return;
-        en.target.style.setProperty('--d', Math.min(n++, 6) * 60 + 'ms');
+        en.target.style.setProperty('--d', Math.min(n++, 5) * 60 + 'ms');
         en.target.classList.add('in');
         io.unobserve(en.target);
       });
-    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
-    Array.prototype.forEach.call(items, function (el) { io.observe(el); });
+    }, { threshold: 0.01 });
+    each(items, function (el) { io.observe(el); });
   } else {
-    Array.prototype.forEach.call(items, function (el) { el.classList.add('in'); });
+    each(items, function (el) { el.classList.add('in'); });
   }
 
-  // Typewriter: cycles the first prompt of every project, newest first.
-  var typer = d.querySelector('.typer');
-  if (typer && !reduce) {
-    var lines = [];
-    try { lines = JSON.parse(typer.getAttribute('data-lines') || '[]'); } catch (e) {}
-    if (lines.length) {
-      var sr = d.createElement('span');
-      sr.className = 'visually-hidden';
-      sr.textContent = typer.textContent;
-      typer.parentNode.insertBefore(sr, typer);
-      typer.setAttribute('aria-hidden', 'true');
-      var i = 0, pos = lines[0].length, mode = "del";
-      var tick = function () {
-        if (d.hidden) { setTimeout(tick, 600); return; }
-        var s = lines[i], wait;
-        if (mode === "del") {
-          pos--; typer.textContent = s.slice(0, pos); wait = 14;
-          if (pos <= 0) { i = (i + 1) % lines.length; mode = "type"; wait = 350; }
-        } else {
-          pos++; typer.textContent = lines[i].slice(0, pos); wait = 26 + Math.random() * 30;
-          if (pos >= lines[i].length) { mode = "del"; wait = 2400; }
-        }
-        setTimeout(tick, wait);
-      };
-      if (lines.length > 1) setTimeout(function () { mode = "del"; tick(); }, 2400);
-    }
+  // Floating screenshot that follows the cursor over the project list (fine pointers only).
+  var list = d.querySelector('.rows');
+  if (list && !reduce && matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth >= 1180) {
+    var box = d.createElement('div');
+    box.className = 'preview';
+    box.setAttribute('aria-hidden', 'true');
+    var img = d.createElement('img');
+    img.alt = '';
+    box.appendChild(img);
+    d.body.appendChild(box);
+    var tx = 0, ty = 0, x = 0, y = 0, raf = 0, shown = false;
+    var place = function () {
+      var r = list.parentNode.getBoundingClientRect();
+      return [r.right + 32, Math.max(8, Math.min(ty - 100, innerHeight - 208))];
+    };
+    var frame = function () {
+      var p = place();
+      x += (p[0] - x) * 0.18; y += (p[1] - y) * 0.18;
+      box.style.translate = x + 'px ' + y + 'px';
+      raf = (shown || Math.abs(p[0] - x) + Math.abs(p[1] - y) > 0.5) ? requestAnimationFrame(frame) : 0;
+    };
+    var show = function (src, e) {
+      tx = e.clientX; ty = e.clientY;
+      if (!shown) { var p = place(); x = p[0]; y = p[1]; box.style.translate = x + 'px ' + y + 'px'; }
+      if (img.getAttribute('src') !== src) img.src = src;
+      shown = true; box.classList.add('on');
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    var hide = function () { shown = false; box.classList.remove('on'); };
+    list.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch') return;
+      var a = e.target.closest && e.target.closest('.row');
+      var src = a && a.getAttribute('data-preview');
+      if (src && innerWidth >= 1180 && place()[0] + 320 <= innerWidth - 8) show(src, e); else hide();
+    });
+    list.addEventListener('pointerleave', hide);
+    addEventListener('scroll', hide, { passive: true });
   }
 
   // Copy buttons on prompt blocks.
   if (!navigator.clipboard) return;
   var blocks = d.querySelectorAll('.prompt');
-  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
-  Array.prototype.forEach.call(blocks, function (block) {
+  each(blocks, function (block) {
     var pre = block.querySelector('[data-prompt]');
     var slot = block.querySelector('[data-copy-slot]');
     if (!pre || !slot) return;
@@ -65,16 +70,19 @@
     var btn = d.createElement('button');
     btn.type = 'button';
     btn.className = 'copy';
-    btn.innerHTML = ICON + '<span class="copy__t"></span>';
-    var txt = btn.lastChild;
+    btn.innerHTML = '<span class="copy__t">Copy</span>';
+    var txt = btn.firstChild, timer;
     btn.setAttribute('aria-label', aria);
-    var timer;
-    function reset() { btn.classList.remove('done'); txt.textContent = ''; btn.setAttribute('aria-label', aria); }
+    var swap = function (label, aria2) {
+      btn.setAttribute('aria-label', aria2);
+      txt.classList.add('out');
+      setTimeout(function () { txt.textContent = label; txt.classList.remove('out'); }, reduce ? 0 : 120);
+    };
     btn.addEventListener('click', function () {
       navigator.clipboard.writeText(pre.textContent).then(function () {
-        btn.classList.add('done'); txt.textContent = 'Copied'; btn.setAttribute('aria-label', 'Copied');
-        clearTimeout(timer); timer = setTimeout(reset, 1800);
-      }, function () { txt.textContent = 'Failed'; btn.setAttribute('aria-label', 'Copy failed'); });
+        swap('Copied', 'Copied');
+        clearTimeout(timer); timer = setTimeout(function () { swap('Copy', aria); }, 1500);
+      }, function () { swap('Failed', 'Copy failed'); });
     });
     slot.appendChild(btn);
   });

@@ -63,10 +63,12 @@ test('manifest carries sessions and buildSeconds; drafts without sessions still 
     assert.deepEqual(by.beta.sessions, []);
     assert.equal(by.gamma.buildSeconds, null);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /<span class="dur-l">42s<\/span>/);
-    assert.match(home, /Built in 20 min/);
-    assert.equal(home.split('class="dur"').length - 1, 1, 'no build time for beta or gamma');
-    assert.match(home, /total build time/);
+    assert.match(home, /42s &middot; Test</);
+    assert.equal(home.split('42s').length - 1, 2, 'row meta + stats only: no build time for beta or gamma');
+    assert.doesNotMatch(home, /\d min &middot;/);
+    assert.match(home, /42s of build time/);
+    const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
+    assert.match(about, /Built in 20 min/);
     const gamma = fs.readFileSync(path.join(root, '_site/p/gamma/index.html'), 'utf8');
     assert.doesNotMatch(gamma, /Built in/);
   } finally { cleanup(root); }
@@ -98,10 +100,12 @@ test('orchestrator tag and Also used line', () => {
     addProject(root, { slug: 'solo', number: 2 });
     build({ root, out: path.join(root, '_site'), quiet: true });
     const d = fs.readFileSync(path.join(root, '_site/p/alpha/index.html'), 'utf8');
-    assert.match(d, /Model A<\/span> <span class="tag">orchestrator<\/span>/);
-    assert.match(d, /Model B<\/span> <span class="tag tag--sub">subagent<\/span>/);
-    const solo = fs.readFileSync(path.join(root, '_site/p/solo/index.html'), 'utf8');
-    assert.doesNotMatch(solo, /Also used/);
+    assert.match(d, /Model A<\/span><span class="agents__did"><span class="agents__role">Orchestrator<\/span> &mdash; x/);
+    assert.match(d, /Model B<\/span><span class="agents__did"><span class="agents__role">Subagent<\/span> &mdash; y/);
+    const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
+    assert.match(home, /Model A \+ 3 agents</);
+    assert.doesNotMatch(home, /\+ 0 agents/);
+    assert.match(home, /&middot; Test<\/span>/, 'a solo project shows just the model');
   } finally { cleanup(root); }
 });
 

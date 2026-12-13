@@ -1,80 +1,116 @@
-# Design spec — One Shotted Org
+# Design spec — One Shotted Org (v2)
 
 Owner of design decisions: the orchestrator (Claude Opus 5.5). Builders implement this spec; deviations need a reason.
 
-## Concept
+v1 (dark showcase, giant display headline, monospace meta, orange accent) was rejected as ugly. v2 is based on portfolios that are known for being easy to read — paco.me, emilkowal.ski, leerob.com — plus the dated-entry layout of Linear's changelog.
 
-A showcase, not a document. The builds are the hero; the prompt is the signature. Dark-first, quiet, precise — like a well-made product changelog or a design studio's work index. Motion is short, physical and purposeful.
+## Principles
+
+1. **Reading first.** Normal-size type, one narrow column, generous line height, lots of air. Nothing shouts.
+2. **Quiet hierarchy.** Hierarchy comes from weight (400 vs 500) and gray value, not from size jumps, color or boxes.
+3. **Images earn their space.** Screenshots appear as small thumbnails in lists and as a hover preview on desktop; full size only on project pages.
+4. **Motion is subtle and physical.** Short, eased, never decorative loops.
 
 ## Tokens
 
 ```
-Dark (default when prefers-color-scheme: dark, and the designed showcase)
---bg        #0b0b0c
---surface   #141416
---surface-2 #1b1b1e
---line      rgba(255,255,255,.08)
---line-2    rgba(255,255,255,.16)
---text      #ededee
---muted     #9a9aa2
---faint     #6b6b73
---accent    #ff6a3d   (one shot = muzzle flash; used sparingly: caret, orchestrator pill, primary button, focus ring, hover hairline)
---accent-ink #140804
-
-Light
---bg #fafaf9  --surface #ffffff  --surface-2 #f2f2f0  --line rgba(0,0,0,.08)  --line-2 rgba(0,0,0,.16)
---text #111113  --muted #5d5d66  --faint #8b8b93  --accent #e8521f  --accent-ink #ffffff
+Light (default)                     Dark (prefers-color-scheme: dark)
+--bg      #fcfcfc                   #111111
+--text    #171717                   #ededed
+--muted   #6f6f6f                   #a1a1a1
+--faint   #a3a3a3 (non-text only)   #5c5c5c
+--line    #ebebeb                   #262626
+--hover   #f4f4f4                   #1a1a1a
+--link-underline  #d4d4d4           #404040   (underline colour; turns --text on hover)
+--live    #16a34a                   #22c55e   (tiny 6px dot only)
 ```
-All text pairs meet WCAG AA. No gradients except a single very subtle radial glow behind the hero (accent at ~6% alpha), no glassmorphism, no emoji.
+No accent colour beyond links and the live dot. No gradients, shadows, pills with fills, or monospace for prose. All text AA.
 
-Type: Geist (400/500/600/700) + Geist Mono (400/500) from Google Fonts, `display=swap`, system fallbacks.
-- Display h1 (home): clamp(2.6rem, 7vw, 5.25rem), weight 600, letter-spacing -0.045em, line-height 0.95.
-- h1 (detail): clamp(2rem, 5vw, 3.5rem), 600, -0.035em.
-- Body 16–17px / 1.6. Meta and numbers in Geist Mono 12–13px, uppercase only for tiny section labels (letter-spacing .08em).
+**Type**
+- Sans: Inter (Google Fonts, 400/500/600, `display=swap`, `font-feature-settings: "cv11","ss01"`), fallback system-ui.
+- Serif accent: Newsreader italic 400 (Google Fonts) — used only for one emphasised phrase in the intro and the prompt label quote marks. Never for whole paragraphs.
+- Base 15px (16px on ≥ 720px), line-height 1.65, `--text`. Secondary text is `--muted`, same size.
+- Names/titles: 500 weight, same size as body. Page title on project pages: 22px/600, letter-spacing -0.01em. Nothing larger anywhere.
+- Section labels ("Projects", "About this site", "Prompt", "Built by"): 15px 500 `--text`, with 56px space above, 16px below — Emil-style.
+- Numbers (durations, dates) use `font-variant-numeric: tabular-nums`, not a mono font.
 
-Radii: 14px cards and screenshots, 999px pills, 10px buttons. Container max 1200px, gutters 20px mobile / 32px desktop.
+**Layout**
+- Single column, `max-width: 640px`, centered, side padding 20px. Top padding 72px desktop / 48px mobile.
+- Project page screenshot may break out to `min(880px, 100vw - 40px)` wide, centered.
 
 ## Home
 
-1. **Top bar** (sticky, 56px, bg with 80% opacity + backdrop blur 12px only once scrolled; hairline bottom): left mark — a small accent dot + "oneshotted" in Geist Mono 500; right links "About" (→ #about) and "GitHub ↗".
-2. **Hero**: h1 "Software, one prompt at a time." Under it the tagline + intro in --muted (max 52ch). Then a **prompt line**: a bordered surface pill styled like a terminal input — `›` in accent, then a typewriter that types the first ~90 chars of each project's prompt 1, pauses, deletes, cycles (newest first). Blinking accent caret. With reduced motion or no JS: shows the newest excerpt statically. Then a **stats row** in mono: `2 projects · 4 h 19 min total build time · 3 models`.
-3. **Work grid** (section label "PROJECTS" in mono): 
-   - ≥ 720px: grid, 2 columns (3 at ≥ 1180px), gap 20px. Card = surface, 1px --line border, radius 14, overflow hidden. Top: screenshot 16:10 (object-fit cover, top-aligned). Body padding 16/18: mono meta row `#002 · 3 h 55 min` (left) + date (right, faint); title 18px/600; summary 14.5px --muted clamped to 2 lines.
-     - Hover/focus: card lifts translateY(-4px), border → --line-2, screenshot scales 1.035; a **prompt overlay** slides up over the bottom of the screenshot (dark scrim) showing the prompt excerpt in mono 12.5px, 3 lines clamp, prefixed by accent `›`. Transition 320ms cubic-bezier(.2,.7,.2,1).
-   - < 720px (**compact rows — fixes the mobile scroll problem**): each item is a horizontal row ~104px tall: 88×88 (or 96×72) rounded thumbnail left, right: mono meta `#002 · 3h 55m`, title 16px/600 (1 line clamp), summary 13.5px muted (2 line clamp). Hairline dividers between rows. No prompt excerpt on mobile cards.
-   - Whole card is one link (stretched-link); visible focus ring in accent.
-4. **About band** (`id="about"`): full-width surface-2 block with radius 14 inside the container: label "CURIOUS ABOUT THIS SITE?", one line of copy (not a one-prompt project; built over N prompts by an AI orchestrator; every prompt published), the orchestrator model with accent pill + "also used" models in muted mono, build time, and a button "Read every prompt →".
-5. **Footer**: hairline, mono 12px: "Made by oneshottedorg" · "Source".
+```
+One Shotted Org
+Software built by AI from a single prompt.                     (muted)
 
-Empty state (no projects): grid area shows a single dashed-border card "Nothing here yet — the first one is a single prompt away."
+[intro] *One prompt, no follow-ups.* Each project below was built   (Newsreader italic for the first sentence)
+by an AI orchestrator from one prompt. The prompt is published in
+full next to what got built.                                         (muted)
 
-## Detail page
+2 projects · 4 h 18 min of build time · 3 models                    (muted, 14px)
 
-1. Same top bar. Back link "← All projects" (mono, muted, hover accent).
-2. Header: mono meta `#001 · 2026-12-11 · Built in 24 min`; h1; summary in 18–20px --muted (max 60ch); actions: primary accent button "Open the build ↗", secondary outline "Source". (#000: no Open button; title "About this site".)
-3. **Hero screenshot**: full container width, radius 14, 1px border, 16:10.
-4. Below, two columns ≥ 960px (main 1fr, aside 320px, gap 48px); stacked on smaller screens with the aside first but compact.
-   - **Main — Prompts**: section label "PROMPT" / "PROMPTS (4)". Each prompt = surface block, radius 12, padding 20/22, left 2px accent bar for prompt 1 and --line-2 bar for follow-ups; header row: "Prompt 1" (600) + mono duration ("13 min" / "in progress") + copy icon button (44px hit area, shows "Copied" toast inline). Text: Geist 15.5px/1.65, pre-wrap, --text.
-   - **Aside — sticky top 80px**: "BUILT BY" list: each agent row = model name (500) + role pill (orchestrator: accent fill with accent-ink text; subagent: outline) + `did` in 13.5px muted. Then "TAGS" as small outline pills. Then "BUILD" stats: total time, prompt count, date.
-5. Footer.
+Projects
+──────────────────────────────────────────────────────────────
+Dec 12   Small-business accounting suite                 [thumb]
+         Single-profile accounting app with invoicing…
+         3 h 55 min · Opus 5.5 + 2 agents
+──────────────────────────────────────────────────────────────
+Dec 11   Browser paint app with layers                   [thumb]
+         …
+
+About this site
+This site isn't a one-prompt project — an AI orchestrator keeps
+building it, 8 prompts so far, all published. Read every prompt →
+
+Made by oneshottedorg · Source                                  (muted, 14px)
+```
+- **Project row** (one `<a>` for the whole row, rounded 10px, padding 12px, negative margin so text aligns with the column):
+  - Desktop ≥ 720px: grid `88px 1fr 72px`: date (muted, `Dec 12`), text block, thumbnail 72×45 (16:10, radius 6, 1px `--line` border, object-fit cover top).
+  - Text block: title (500, `--text`), summary (muted, 1-line clamp desktop, 2-line mobile), meta line (muted 13.5px): `3 h 55 min · Opus 5.5 + 2 agents` (orchestrator model short name + count of other agents).
+  - Mobile < 720px: grid `1fr 64px`; date moves into the meta line (`Dec 12 · 3 h 55 min · …`). Row height target ≤ 110px.
+  - Hover/focus: background `--hover`, title gets underline (offset 3px, `--link-underline` → `--text`), a small `→` fades/slides in after the title (4px). Transition 160ms ease-out.
+  - Hairline `--line` dividers between rows (not around).
+- **Hover preview (desktop, pointer: fine only):** a floating 320×200 screenshot of the hovered row follows the cursor with smoothing (lerp ~0.18 per frame via rAF), offset 24px right/down, radius 10, 1px border, subtle shadow `0 8px 30px rgba(0,0,0,.12)`. Appears with opacity 0→1 + scale .96→1 (180ms), hides when leaving the list. Hidden entirely on touch, when reduced motion, and without JS.
+- Empty state: a single muted line "Nothing yet. The first one is a single prompt away."
+
+## Project page (/p/<slug>/)
+
+```
+← All projects                                                   (muted)
+
+Browser paint app with layers                                    (22px/600)
+Dec 11, 2026 · Built in 24 min · 1 prompt                        (muted)
+
+A canvas painting app with eight brush presets…                  (text)
+
+Open the build ↗     Source ↗                                    (underlined links, 44px tall hit area)
+
+[ screenshot, wide breakout, radius 12, 1px border ]
+
+Prompt                                              Copy
+│ Okay, this is a one-shot project. Make sure…                  (2px --line left border, padding-left 16px, --text, pre-wrap)
+
+Built by
+Claude Opus 5.5        Orchestrator — planned research, wrote the spec…
+Claude Sonnet 5.5      Subagent — built the brush engine…
+Claude Haiku 5.5       Subagent — researched painting apps…
+(desktop: two columns 160px / 1fr; mobile: stacked, role+did muted under the name)
+
+Tags: canvas, drawing, tool, layers                              (muted, plain text)
+```
+- Multiple prompts: label each "Prompt 1 · 13 min", "Prompt 2 · 11 min"… as small 500-weight headings above each block; 32px between blocks. In-progress shows "in progress".
+- Copy: a text button "Copy" (muted, underline on hover) → "Copied" for 1.5s with a 120ms crossfade. 44px hit area.
+- #000 ("About this site"): same layout; title "About this site"; no "Open the build"; summary is the `about` copy.
 
 ## Motion
 
-- Load: hero children rise 14px + fade, 600ms, stagger 70ms (CSS keyframes, `animation-fill-mode: both`).
-- Scroll reveal: cards / rows / prompt blocks fade + rise 16px when entering viewport (IntersectionObserver adds `.in`, stagger by index within a batch, max 6 × 60ms). Without JS everything is visible (only apply hidden state under `.js` class on <html>).
-- **Cross-document View Transitions**: `@view-transition { navigation: auto; }`; card screenshot and detail hero share `view-transition-name: shot-<slug>`; title shares `title-<slug>`. Root crossfade 220ms. Browsers without support just navigate.
-- Typewriter caret blink 1s steps.
-- Top bar background fades in after 8px scroll.
-- `prefers-reduced-motion: reduce` → no transforms, no typewriter, no view transitions; opacity fades ≤ 120ms at most.
+- **Page enter:** sections fade in from `opacity 0, translateY(6px), filter: blur(4px)` to normal, 500ms `cubic-bezier(.2,.8,.2,1)`, staggered 60ms per section (header, intro, stats, list rows…, about, footer). Only under `html.js`; with no JS everything is static and visible.
+- **Rows:** hover as above; list rows reveal with the same enter animation when first scrolled into view (IntersectionObserver), max stagger 5.
+- **Hover preview:** as above.
+- **View transitions** (cross-document, `@view-transition { navigation: auto; }`): row thumbnail ↔ project screenshot share `view-transition-name: shot-<slug>`; row title ↔ page title share `title-<slug>`; root crossfade 200ms.
+- `prefers-reduced-motion: reduce`: no transforms, no blur, no preview, no view transitions.
 
 ## Non-negotiables
 
-No horizontal overflow at 320px. Tap targets ≥ 44px on touch. One h1. Landmarks. AA contrast in both themes. Works without JS. No frameworks; vanilla CSS + small vanilla JS (< 6 KB).
-
-## As built (review notes, round 1)
-
-- Light theme accent text `#c2410c`, fills `#d4440f` (AA); `--faint` `#6a6a73` light / `#85858d` dark.
-- Home grid ≥ 720px: `repeat(auto-fit, minmax(300px, 1fr))`; a lone card caps at 620px.
-- Detail < 960px: prompts before the aside. Prompt headers always labelled ("Prompt" or "Prompt N") + duration.
-- Detail hero screenshot: `max-height: min(62vh, 600px)`, cover, top.
-- "Also used" models appear in the about band; detail pages show the full Built by list instead.
+No horizontal overflow at 320px. Tap targets ≥ 44px on touch (rows, links, copy). One h1 per page (home h1 = "One Shotted Org" at body size, 500 weight — size is not hierarchy here). Landmarks, lang, alt text. AA contrast both themes. Works without JS. Vanilla CSS + small vanilla JS (< 6 KB). Keep all data features (multi-prompt, agents, sessions/build time, about page at /p/000/, manifest, 404, OG tags).
