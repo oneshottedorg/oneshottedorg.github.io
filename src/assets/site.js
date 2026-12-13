@@ -3,7 +3,7 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
 
-  // Reveal on first scroll into view. Without JS (or with reduced motion) everything is simply visible.
+  // Reveal on first scroll into view (stagger 60ms, max 5). Without JS or with reduced motion everything is simply visible.
   var items = d.querySelectorAll('[data-reveal]');
   if ('IntersectionObserver' in window && !reduce) {
     var io = new IntersectionObserver(function (entries) {
@@ -20,48 +20,10 @@
     each(items, function (el) { el.classList.add('in'); });
   }
 
-  // Floating screenshot that follows the cursor over the project list (fine pointers only).
-  var list = d.querySelector('.rows');
-  if (list && !reduce && matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth >= 1180) {
-    var box = d.createElement('div');
-    box.className = 'preview';
-    box.setAttribute('aria-hidden', 'true');
-    var img = d.createElement('img');
-    img.alt = '';
-    box.appendChild(img);
-    d.body.appendChild(box);
-    var tx = 0, ty = 0, x = 0, y = 0, raf = 0, shown = false;
-    var place = function () {
-      var r = list.parentNode.getBoundingClientRect();
-      return [r.right + 32, Math.max(8, Math.min(ty - 100, innerHeight - 208))];
-    };
-    var frame = function () {
-      var p = place();
-      x += (p[0] - x) * 0.18; y += (p[1] - y) * 0.18;
-      box.style.translate = x + 'px ' + y + 'px';
-      raf = (shown || Math.abs(p[0] - x) + Math.abs(p[1] - y) > 0.5) ? requestAnimationFrame(frame) : 0;
-    };
-    var show = function (src, e) {
-      tx = e.clientX; ty = e.clientY;
-      if (!shown) { var p = place(); x = p[0]; y = p[1]; box.style.translate = x + 'px ' + y + 'px'; }
-      if (img.getAttribute('src') !== src) img.src = src;
-      shown = true; box.classList.add('on');
-      if (!raf) raf = requestAnimationFrame(frame);
-    };
-    var hide = function () { shown = false; box.classList.remove('on'); };
-    list.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'touch') return;
-      var a = e.target.closest && e.target.closest('.row');
-      var src = a && a.getAttribute('data-preview');
-      if (src && innerWidth >= 1180 && place()[0] + 320 <= innerWidth - 8) show(src, e); else hide();
-    });
-    list.addEventListener('pointerleave', hide);
-    addEventListener('scroll', hide, { passive: true });
-  }
-
   // Copy buttons on prompt blocks.
   if (!navigator.clipboard) return;
   var blocks = d.querySelectorAll('.prompt');
+  var ICON = '<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>';
   each(blocks, function (block) {
     var pre = block.querySelector('[data-prompt]');
     var slot = block.querySelector('[data-copy-slot]');
@@ -70,8 +32,8 @@
     var btn = d.createElement('button');
     btn.type = 'button';
     btn.className = 'copy';
-    btn.innerHTML = '<span class="copy__t">Copy</span>';
-    var txt = btn.firstChild, timer;
+    btn.innerHTML = ICON + '<span class="copy__t">Copy</span>';
+    var txt = btn.lastChild, timer;
     btn.setAttribute('aria-label', aria);
     var swap = function (label, aria2) {
       btn.setAttribute('aria-label', aria2);

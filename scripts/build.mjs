@@ -214,23 +214,68 @@ function excerpt(text, max = 160) {
   return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:.\-]+$/, '') + '…';
 }
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,wght@1,400&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const shortDate = (d) => { const [, m, day] = d.split('-').map(Number); return `${MONTHS[m - 1]} ${day}`; };
 const longDate = (d) => { const [y, m, day] = d.split('-').map(Number); return `${MONTHS[m - 1]} ${day}, ${y}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** "Opus 5.5 + 2 agents": orchestrator model without the "Claude " prefix, plus the count of other agents. */
-export function modelShort(e) {
-  const m = displayModel(e).replace(/^Claude\s+/i, '');
-  if (!m) return '';
-  const others = (e.agents ?? []).filter((a) => a.role !== 'orchestrator').length;
-  return others > 0 ? `${m} + ${plural(others, 'agent')}` : m;
+/** Compact build time for cards: "42s", "24m", "3h 55m". */
+export function compactDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 }
 
-const modelsOf = (e) => (e.agents?.length ? e.agents.map((a) => a.model) : [e.model]).filter(Boolean);
+/** Distinct models of the agents that are not the orchestrator, in order. */
+export const otherModels = (e) => [...new Set((e.agents ?? []).filter((a) => a.role !== 'orchestrator').map((a) => a.model).filter(Boolean))];
 
-function head({ title, description, path: urlPath, image }) {
+// Inline line icons (24x24 grid, 1.6 stroke, currentColor).
+const ICONS = {
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  robot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V5"/><circle cx="12" cy="4" r="1"/><circle cx="9" cy="13" r="1.1"/><circle cx="15" cy="13" r="1.1"/><path d="M2 12.5v2M22 12.5v2"/>',
+  people: '<circle cx="9" cy="8.5" r="3"/><path d="M3 19.5c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M16.5 14.2c2.7.2 4.5 2.2 4.5 5"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
+  arrow: '<path d="M7 17 17 7M8.5 7H17v8.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/>',
+};
+const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+
+/** The stats rows: build time, orchestrator, other agents (and, on the detail page, the date). */
+function statRows(e, { detail = false } = {}) {
+  const secs = buildSeconds(e.sessions);
+  const orch = displayModel(e);
+  const others = otherModels(e);
+  const otherCount = (e.agents ?? []).filter((a) => a.role !== 'orchestrator').length;
+  const rows = [];
+  if (secs !== null) {
+    rows.push(`<li>${icon('clock')}<span>${detail ? `Built in ${formatDuration(secs)}` : `<span class="vh">Build time: </span>${compactDuration(secs)}`}</span></li>`);
+  }
+  if (orch) {
+    const m = /^(Claude\s+)(.*)$/i.exec(orch);
+    const text = detail || !m ? esc(orch) : `<span class="cl">${esc(m[1])}</span>${esc(m[2])}`;
+    rows.push(`<li title="Orchestrator">${icon('robot')}<span><span class="vh">Orchestrator: </span>${text}</span></li>`);
+  }
+  if (others.length) {
+    const body = detail ? esc(others.join(', ')) : `<span class="full">${esc(others.join(', '))}</span><span class="short">+${otherCount}</span>`;
+    rows.push(`<li>${icon('people')}<span><span class="vh">Other agents: </span>${body}</span></li>`);
+  }
+  return rows;
+}
+
+function topbar(current) {
+  const cur = (k) => (current === k ? ' aria-current="page"' : '');
+  return `<header class="bar">
+  <div class="box bar__in">
+    <a class="brand" href="/">oneshotted.org</a>
+    <nav aria-label="Primary"><a href="/"${cur('projects')}>Projects</a><a href="/p/${ROOT_SLUG}/"${cur('about')}>About</a></nav>
+  </div>
+</header>
+`;
+}
+
+function head({ title, description, path: urlPath, image, current = 'projects' }) {
   const url = SITE_URL + urlPath;
   return `<!doctype html>
 <html lang="en">
@@ -239,9 +284,8 @@ function head({ title, description, path: urlPath, image }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fcfcfc" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0e0f">
 <link rel="canonical" href="${esc(url)}">
 <meta property="og:site_name" content="One Shotted Org">
 <meta property="og:type" content="website">
@@ -259,73 +303,56 @@ ${image ? `<meta property="og:image" content="${esc(SITE_URL + image)}">\n<meta 
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="wrap">
-`;
+${topbar(current)}`;
 }
 
 function footer(cfg) {
-  return `<footer class="foot" data-reveal>
-  <p>${esc(cfg.footer.replace(/\.$/, ''))} <span aria-hidden="true">&middot;</span> <a href="${REPO_URL}">Source</a></p>
+  return `<footer class="foot">
+  <div class="box foot__in">
+    <p>oneshotted.org</p>
+    <p>${esc(cfg.footer.replace(/\.$/, ''))} <span aria-hidden="true">&middot;</span> <a href="${REPO_URL}">Source</a></p>
+  </div>
 </footer>
-</div>
 </body>
 </html>
 `;
 }
 
-function row(e) {
-  const secs = buildSeconds(e.sessions);
-  const parts = [secs === null ? '' : formatDuration(secs), esc(modelShort(e))].filter(Boolean);
-  const meta = `<span class="row__md">${esc(shortDate(e.date))}${parts.length ? ' &middot; ' : ''}</span>${parts.join(' &middot; ')}`;
+function card(e) {
+  const stats = statRows(e);
   const thumb = e.screenshot
     ? `<img src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" loading="lazy" decoding="async" style="view-transition-name:shot-${esc(e.slug)}">`
     : '';
-  return `<li class="rowli" data-reveal>
-  <a class="row" href="${e.pageUrl}"${e.screenshot ? ` data-preview="${esc(e.screenshot)}"` : ''}>
-    <span class="row__date"><time datetime="${esc(e.date)}">${esc(shortDate(e.date))}</time></span>
-    <span class="row__text">
-      <span class="row__title"><span class="u" style="view-transition-name:title-${esc(e.slug)}">${esc(e.title)}</span><span class="arrow" aria-hidden="true">&rarr;</span></span>
-      ${e.summary ? `<span class="row__sum">${esc(e.summary)}</span>` : ''}
-      <span class="row__meta">${meta}</span>
+  return `<li class="cardli" data-reveal>
+  <a class="card" href="${e.pageUrl}">
+    <span class="card__thumb">${thumb}</span>
+    <span class="card__body">
+      <span class="card__title"><span class="u" style="view-transition-name:title-${esc(e.slug)}">${esc(e.title)}</span></span>
+      ${e.summary ? `<span class="card__sum">${esc(e.summary)}</span>` : ''}
     </span>
-    <span class="row__thumb">${thumb}</span>
+    ${stats.length ? `<ul class="stats card__stats">${stats.join('')}</ul>` : ''}
   </a>
 </li>`;
 }
 
-function aboutSection(site) {
-  const n = site.prompts.length;
-  return `<section class="about sec" data-reveal id="about" aria-labelledby="about-h">
-  <h2 id="about-h" class="label">About this site</h2>
-  <p class="about__copy">This site isn't a one-prompt project &mdash; an AI orchestrator keeps building it, ${plural(n, 'prompt')} so far, all published.</p>
-  <p><a class="about__link" href="${site.pageUrl}">Read every prompt <span aria-hidden="true">&rarr;</span></a></p>
-</section>
-`;
-}
-
 function renderHome(cfg, list, site) {
   const body = list.length === 0
-    ? '<p class="empty">Nothing yet. The first one is a single prompt away.</p>\n'
-    : `<ol class="rows">\n${list.map(row).join('\n')}\n</ol>\n`;
+    ? '<p class="empty">Nothing here yet.</p>\n'
+    : `<ol class="cards">\n${list.map(card).join('\n')}\n</ol>\n`;
   const total = list.reduce((s, e) => s + (buildSeconds(e.sessions) ?? 0), 0);
-  const models = new Set(list.flatMap(modelsOf)).size;
-  const stats = list.length === 0 ? '' : `<p class="stats rise" style="--i:2">${[
+  const stats = list.length === 0 ? '' : `<p class="hero__stats">${[
     plural(list.length, 'project'),
     total > 0 ? `${formatDuration(total)} of build time` : '',
-    models > 0 ? plural(models, 'model') : '',
   ].filter(Boolean).join(' &middot; ')}</p>`;
   return head({ title: cfg.title, description: `${cfg.tagline} ${cfg.intro}`, path: '/', image: site.screenshot })
-    + `<main id="main">
-<header class="top rise" style="--i:0">
-  <h1>One Shotted Org</h1>
-  <p class="muted">Software built by AI from a single prompt.</p>
-</header>
-<p class="intro rise" style="--i:1"><em class="serif">One prompt, no follow-ups.</em> Each project below was built by an AI orchestrator from one prompt. The prompt is published in full next to what got built.</p>
-${stats}
-<section class="sec" aria-labelledby="work-h">
-  <h2 id="work-h" class="label rise" style="--i:3">Projects</h2>
+    + `<main id="main" class="box">
+<section class="hero">
+  <h1>Every project below was built by <strong>AI</strong> from a single prompt.</h1>
+  ${stats}
+</section>
+<section aria-label="Projects">
 ${body}</section>
-${aboutSection(site)}</main>
+</main>
 ` + footer(cfg);
 }
 
@@ -346,10 +373,10 @@ function promptBlock(text, i, total, sessions) {
 function builtBy(e) {
   if (!e.agents.length) return '';
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  return `<section class="sec" aria-labelledby="agents-h" data-reveal>
+  return `<section class="sec" aria-labelledby="agents-h">
   <h2 id="agents-h" class="label">Built by</h2>
   <ul class="agents__list">
-${e.agents.map((a) => `    <li><span class="agents__model">${esc(a.model)}</span><span class="agents__did"><span class="agents__role">${esc(cap(a.role))}</span> &mdash; ${esc(a.did)}</span></li>`).join('\n')}
+${e.agents.map((a) => `    <li><div class="agents__head"><span class="agents__model">${esc(a.model)}</span><span class="agents__role">${esc(cap(a.role))}</span></div><p class="agents__did">${esc(a.did)}</p></li>`).join('\n')}
   </ul>
 </section>
 `;
@@ -357,26 +384,27 @@ ${e.agents.map((a) => `    <li><span class="agents__model">${esc(a.model)}</span
 
 function renderDetail(cfg, e, { isSite = false } = {}) {
   const total = e.prompts.length;
-  const secs = buildSeconds(e.sessions);
   const blocks = e.prompts.map((t, i) => promptBlock(t, i, total, e.sessions)).join('\n');
-  const meta = [esc(longDate(e.date)), secs === null ? '' : `Built in ${formatDuration(secs)}`, plural(total, 'prompt')].filter(Boolean).join(' &middot; ');
-  const open = !isSite && e.entryUrl ? `<a class="link" href="${esc(e.entryUrl)}"><span class="live" aria-hidden="true"></span>Open the build <span aria-hidden="true">&#8599;</span></a>` : '';
-  return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot })
-    + `<main id="main">
-<p class="crumb rise" style="--i:0"><a class="back" href="/">&larr; ${isSite ? 'Home' : 'All projects'}</a></p>
+  const rows = [
+    ...statRows(e, { detail: true }),
+    `<li>${icon('calendar')}<span><time datetime="${esc(e.date)}">${esc(longDate(e.date))}</time> &middot; ${plural(total, 'prompt')}</span></li>`,
+  ];
+  const open = !isSite && e.entryUrl ? `<a class="btn btn--solid" href="${esc(e.entryUrl)}">Open the build ${icon('arrow', 'ic ic--sm')}</a>` : '';
+  return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot, current: isSite ? 'about' : 'projects' })
+    + `<main id="main" class="box">
+<p class="crumb"><a class="back" href="/">&larr; ${isSite ? 'Home' : 'All projects'}</a></p>
 <article class="detail">
-  <header>
-    <h1 class="rise" style="--i:1;view-transition-name:title-${esc(e.slug)}">${esc(e.title)}</h1>
-    <p class="meta muted rise" style="--i:2">${meta}</p>
-    ${e.summary ? `<p class="lede rise" style="--i:3">${esc(e.summary)}</p>` : ''}
-    <p class="links rise" style="--i:4">${open}<a class="link" href="${esc(e.sourceUrl)}">Source <span aria-hidden="true">&#8599;</span></a></p>
+  <header class="detail__head">
+    <h1 style="view-transition-name:title-${esc(e.slug)}">${esc(e.title)}</h1>
+    ${e.summary ? `<p class="lede">${esc(e.summary)}</p>` : ''}
+    <ul class="stats stats--row meta">${rows.join('')}</ul>
+    <p class="links">${open}<a class="btn btn--line" href="${esc(e.sourceUrl)}">Source ${icon('arrow', 'ic ic--sm')}</a></p>
   </header>
-  ${e.screenshot ? `<img class="shot rise" style="--i:5;view-transition-name:shot-${esc(e.slug)}" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async">` : ''}
+  ${e.screenshot ? `<img class="shot" style="view-transition-name:shot-${esc(e.slug)}" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async">` : ''}
   <section class="sec prompts" aria-label="${total > 1 ? 'Prompts' : 'Prompt'}">
 ${total > 1 ? '    <h2 class="label">Prompts</h2>\n' : ''}${blocks}
   </section>
   ${builtBy(e)}
-  ${e.tags.length ? `<p class="tags muted" data-reveal>Tags: ${e.tags.map(esc).join(', ')}</p>` : ''}
 </article>
 </main>
 ` + footer(cfg);
@@ -384,12 +412,11 @@ ${total > 1 ? '    <h2 class="label">Prompts</h2>\n' : ''}${blocks}
 
 function render404(cfg) {
   return head({ title: `Not found — ${cfg.title}`, description: 'That page is not here.', path: '/404.html' })
-    + `<main id="main">
-<header class="top">
+    + `<main id="main" class="box">
+<section class="hero">
   <h1>Page not found</h1>
-  <p class="muted">That page is not here.</p>
-</header>
-<p><a class="link" href="/">Back to the index</a></p>
+</section>
+<p><a class="btn btn--line" href="/">Back to the index</a></p>
 </main>
 ` + footer(cfg);
 }

@@ -63,9 +63,8 @@ test('manifest carries sessions and buildSeconds; drafts without sessions still 
     assert.deepEqual(by.beta.sessions, []);
     assert.equal(by.gamma.buildSeconds, null);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /42s &middot; Test</);
-    assert.equal(home.split('42s').length - 1, 2, 'row meta + stats only: no build time for beta or gamma');
-    assert.doesNotMatch(home, /\d min &middot;/);
+    assert.match(home, /Build time: <\/span>42s<\/span>/);
+    assert.equal(home.split('42s').length - 1, 2, 'card + hero stats only: no build time for beta or gamma');
     assert.match(home, /42s of build time/);
     const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
     assert.match(about, /Built in 20 min/);
@@ -100,12 +99,12 @@ test('orchestrator tag and Also used line', () => {
     addProject(root, { slug: 'solo', number: 2 });
     build({ root, out: path.join(root, '_site'), quiet: true });
     const d = fs.readFileSync(path.join(root, '_site/p/alpha/index.html'), 'utf8');
-    assert.match(d, /Model A<\/span><span class="agents__did"><span class="agents__role">Orchestrator<\/span> &mdash; x/);
-    assert.match(d, /Model B<\/span><span class="agents__did"><span class="agents__role">Subagent<\/span> &mdash; y/);
+    assert.match(d, /Model A<\/span><span class="agents__role">Orchestrator<\/span><\/div><p class="agents__did">x<\/p>/);
+    assert.match(d, /Model B<\/span><span class="agents__role">Subagent<\/span><\/div><p class="agents__did">y<\/p>/);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /Model A \+ 3 agents</);
-    assert.doesNotMatch(home, /\+ 0 agents/);
-    assert.match(home, /&middot; Test<\/span>/, 'a solo project shows just the model');
+    assert.match(home, /Other agents: <\/span><span class="full">Model B, Model C<\/span><span class="short">\+3<\/span>/, 'distinct other models; +N counts agents');
+    const solo = home.slice(home.indexOf('/p/solo/'), home.indexOf('/p/alpha/'));
+    assert.doesNotMatch(solo, /Other agents/, 'a solo project has no other-agents row');
   } finally { cleanup(root); }
 });
 

@@ -68,6 +68,11 @@
       "prompt": 9,
       "startedAt": "2026-12-13T00:46:00Z",
       "finishedAt": "2026-12-13T00:57:52Z"
+    },
+    {
+      "prompt": 10,
+      "startedAt": "2026-12-13T03:51:29Z",
+      "finishedAt": null
     }
   ]
 }

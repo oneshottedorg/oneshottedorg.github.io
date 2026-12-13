@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { build, modelShort, SITE_URL, REPO_URL } from '../../scripts/build.mjs';
+import { build, compactDuration, otherModels, SITE_URL, REPO_URL } from '../../scripts/build.mjs';
 import { tmpRoot, addProject, cleanup } from './helpers.mjs';
 
 function walk(dir) {
@@ -39,26 +39,35 @@ test('no output HTML mentions oneshottedorg.github.io except inside github.com r
   } finally { cleanup(root); }
 });
 
-test('modelShort: orchestrator without the Claude prefix, plus the count of other agents', () => {
-  const o = { model: 'Claude Opus 5.5', role: 'orchestrator', did: 'x' };
-  const s = { model: 'Claude Sonnet 5.5', role: 'subagent', did: 'y' };
-  assert.equal(modelShort({ agents: [o, s, s] }), 'Opus 5.5 + 2 agents');
-  assert.equal(modelShort({ agents: [o, s] }), 'Opus 5.5 + 1 agent');
-  assert.equal(modelShort({ agents: [o] }), 'Opus 5.5');
-  assert.equal(modelShort({ agents: [], model: 'Claude Test' }), 'Test');
-  assert.equal(modelShort({ agents: [] }), '');
+test('compactDuration: 42s, 24m, 3h 55m', () => {
+  assert.equal(compactDuration(42), '42s');
+  assert.equal(compactDuration(24 * 60), '24m');
+  assert.equal(compactDuration(3 * 3600 + 55 * 60), '3h 55m');
+  assert.equal(compactDuration(3900), '1h 05m');
+  assert.equal(compactDuration(-1), '');
 });
 
-test('home row: short date in its own column and in the mobile meta line', () => {
+test('otherModels: distinct non-orchestrator models in order', () => {
+  const o = { model: 'Claude Opus 5.5', role: 'orchestrator', did: 'x' };
+  const s = { model: 'Claude Sonnet 5.5', role: 'subagent', did: 'y' };
+  const h = { model: 'Claude Haiku 5.5', role: 'subagent', did: 'z' };
+  assert.deepEqual(otherModels({ agents: [o, s, s, h] }), ['Claude Sonnet 5.5', 'Claude Haiku 5.5']);
+  assert.deepEqual(otherModels({ agents: [o] }), []);
+  assert.deepEqual(otherModels({}), []);
+});
+
+test('home card and detail page: icon stats, date row, no tags anywhere', () => {
   const root = tmpRoot();
   try {
-    addProject(root, { slug: 'alpha', number: 1, date: '2026-12-03' });
+    addProject(root, { slug: 'alpha', number: 1, date: '2026-12-03', tags: ['demo', 'unique-tag-text'] });
     build({ root, out: path.join(root, '_site'), quiet: true });
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /<time datetime="2026-12-03">Dec 3<\/time>/);
-    assert.match(home, /<span class="row__md">Dec 3 &middot; <\/span>/);
+    assert.match(home, /<ul class="stats card__stats"><li><svg/);
+    assert.match(home, /<span class="vh">Build time: <\/span>10m/);
+    assert.doesNotMatch(home, /unique-tag-text|Tags:/);
     const detail = fs.readFileSync(path.join(root, '_site/p/alpha/index.html'), 'utf8');
-    assert.match(detail, /Dec 3, 2026 &middot; Built in 10 min &middot; 1 prompt/);
-    assert.match(detail, /<p class="tags muted"[^>]*>Tags: demo<\/p>/);
+    assert.match(detail, /<time datetime="2026-12-03">Dec 3, 2026<\/time> &middot; 1 prompt/);
+    assert.match(detail, /Built in 10 min/);
+    assert.doesNotMatch(detail, /unique-tag-text|Tags:/);
   } finally { cleanup(root); }
 });

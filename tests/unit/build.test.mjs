@@ -23,9 +23,10 @@ test('builds with only the root entry and no config', () => {
       assert.ok(fs.existsSync(path.join(root, '_site', f)), `${f} missing`);
     }
     const home = fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8');
-    assert.doesNotMatch(home, /class="rows"/);
-    assert.match(home, /Nothing yet\. The first one is a single prompt away/);
-    assert.match(home, /About this site[\s\S]*1 prompt so far[\s\S]*href="\/p\/000\/"/);
+    assert.doesNotMatch(home, /class="cards"/);
+    assert.match(home, /Nothing here yet\./);
+    assert.doesNotMatch(home, /hero__stats/);
+    assert.match(home, /<nav[^>]*><a href="\/" aria-current="page">Projects<\/a><a href="\/p\/000\/">About<\/a><\/nav>/);
   } finally { cleanup(root); }
 });
 
@@ -50,10 +51,8 @@ test('published project is rendered, copied; 000 is not in the list; draft exclu
     const home = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.doesNotMatch(home, /Nothing yet/);
     assert.doesNotMatch(home, /#000/);
-    assert.equal(home.split('href="/p/000/"').length - 1, 1, '000 is linked only from the about section');
-    assert.ok(home.indexOf('href="/p/000/"') > home.indexOf('id="about"'));
-    assert.match(home, /<section class="about sec"/);
-    assert.ok(home.indexOf('class="rows"') < home.indexOf('id="about"'));
+    assert.equal(home.split('href="/p/000/"').length - 1, 1, '000 is linked only from the About nav item');
+    assert.doesNotMatch(home, /id="about"/);
     assert.ok(home.indexOf('href="/p/beta/"') < home.indexOf('href="/p/alpha/"'), 'newest first');
   } finally { cleanup(root); }
 });
@@ -174,7 +173,7 @@ test('follow-up prompts are collected in numeric order and rendered in full', ()
     assert.match(detail, /Second &lt;b&gt;/);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
     assert.doesNotMatch(home, /END/);
-    assert.match(home, /3 prompts so far/);
+    assert.doesNotMatch(home, /prompts so far/);
     assert.ok(!fs.existsSync(path.join(root, '_site/prompts')));
   } finally { cleanup(root); }
 });
@@ -211,15 +210,16 @@ test('agents render in a Built by list; orchestrator model shows in meta; config
     assert.match(detail, /Claude Opus X/);
     assert.doesNotMatch(home, /wrote copy/);
     assert.deepEqual(m.site.agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }, { model: 'Cfg Sub', role: 'subagent', did: 'helped' }]);
-    assert.match(home, /2 models/);
-    assert.match(home, /Opus X \+ 1 agent</);
-    assert.doesNotMatch(home, /\+ 0 agents/);
+    assert.match(home, /Orchestrator: <\/span><span class="cl">Claude <\/span>Opus X<\/span>/);
+    assert.match(home, /Other agents: <\/span><span class="full">Claude Haiku Y<\/span><span class="short">\+1<\/span>/);
+    assert.doesNotMatch(detail, /class="tags|Tags:/);
     assert.equal(m.projects.find((p) => p.slug === 'demo-one').agents.length, 2);
     const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
     assert.match(about, /did cfg things/);
     assert.match(about, /<h1[^>]*>About this site<\/h1>/);
     assert.doesNotMatch(about, /#000|Open the build/);
-    assert.match(about, /Source <span/);
-    assert.match(about, /Cfg Sub<\/span><span class="agents__did"><span class="agents__role">Subagent<\/span> &mdash; helped/);
+    assert.match(about, /Source <svg/);
+    assert.match(about, /Cfg Sub<\/span><span class="agents__role">Subagent<\/span><\/div><p class="agents__did">helped<\/p>/);
+    assert.match(about, /<a href="\/p\/000\/" aria-current="page">About<\/a>/);
   } finally { cleanup(root); }
 });
