@@ -54,10 +54,44 @@ if (!chosen) {
 }
 const destDir = path.join(cwd, 'transcripts', slug);
 fs.mkdirSync(destDir, { recursive: true });
-fs.copyFileSync(path.join(srcDir, chosen), path.join(destDir, chosen));
+
+// Images pasted into a session can contain personal info, so saved copies
+// never keep embedded image data.
+function stripImages(value) {
+  if (Array.isArray(value)) return value.map(stripImages);
+  if (value && typeof value === 'object') {
+    if (value.type === 'image') return { type: 'text', text: '[image removed]' };
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = (k === 'base64' || k === 'data') && typeof v === 'string' && v.length > 200 && /^[A-Za-z0-9+/=]+$/.test(v.slice(0, 200))
+        ? '[image removed]'
+        : stripImages(v);
+    }
+    return out;
+  }
+  return value;
+}
+function copyStripped(src, dest) {
+  const lines = fs.readFileSync(src, 'utf8').split('\n').map((line) => {
+    if (!line.trim()) return line;
+    try { return JSON.stringify(stripImages(JSON.parse(line))); } catch { return line.replace(/"data":"[A-Za-z0-9+/=]{200,}"/g, '"data":"[image removed]"'); }
+  });
+  fs.writeFileSync(dest, lines.join('\n'));
+}
+function copyDirStripped(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name), d = path.join(dest, e.name);
+    if (e.isDirectory()) copyDirStripped(s, d);
+    else if (e.name.endsWith('.jsonl')) copyStripped(s, d);
+    else if (!/\.(png|jpe?g|webp|gif)$/i.test(e.name)) fs.copyFileSync(s, d);
+  }
+}
+
+copyStripped(path.join(srcDir, chosen), path.join(destDir, chosen));
 // Sub-agent transcripts live in a folder named after the session id.
 const sub = path.join(srcDir, chosen.replace(/\.jsonl$/, ''));
 if (fs.existsSync(sub) && fs.statSync(sub).isDirectory()) {
-  fs.cpSync(sub, path.join(destDir, path.basename(sub)), { recursive: true });
+  copyDirStripped(sub, path.join(destDir, path.basename(sub)));
 }
 console.log(`Saved ${path.posix.join('transcripts', slug, chosen)}`);
