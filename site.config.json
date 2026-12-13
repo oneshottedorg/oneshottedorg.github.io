@@ -10,12 +10,12 @@
     {
       "model": "Claude Opus 5.5",
       "role": "orchestrator",
-      "did": "Read the prompts, planned the repo, wrote the oneshot skill and agent definitions, set up GitHub and Pages, reviewed and shipped"
+      "did": "Read the prompts, planned the repo, wrote the oneshot skill and agent definitions, set up GitHub and Pages, led the design (docs/DESIGN.md) and reviewed every round, shipped"
     },
     {
       "model": "Claude Sonnet 5.5",
       "role": "subagent",
-      "did": "Built the site, build scripts, tests and CI; did the redesign"
+      "did": "Built the site, build scripts, tests and CI; implemented the redesigns, timing and credits"
     },
     {
       "model": "Claude Haiku 5.5",
@@ -53,6 +53,11 @@
       "prompt": 6,
       "startedAt": "2026-12-12T02:38:34Z",
       "finishedAt": "2026-12-12T02:41:17Z"
+    },
+    {
+      "prompt": 7,
+      "startedAt": "2026-12-13T00:29:49Z",
+      "finishedAt": null
     }
   ]
 }

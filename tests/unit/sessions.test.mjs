@@ -63,9 +63,10 @@ test('manifest carries sessions and buildSeconds; drafts without sessions still 
     assert.deepEqual(by.beta.sessions, []);
     assert.equal(by.gamma.buildSeconds, null);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /Built in 42s/);
+    assert.match(home, /<span class="dur-l">42s<\/span>/);
     assert.match(home, /Built in 20 min/);
-    assert.equal(home.split('Built in').length - 1, 2, 'no build time for beta or gamma');
+    assert.equal(home.split('class="dur"').length - 1, 1, 'no build time for beta or gamma');
+    assert.match(home, /total build time/);
     const gamma = fs.readFileSync(path.join(root, '_site/p/gamma/index.html'), 'utf8');
     assert.doesNotMatch(gamma, /Built in/);
   } finally { cleanup(root); }
@@ -97,8 +98,8 @@ test('orchestrator tag and Also used line', () => {
     addProject(root, { slug: 'solo', number: 2 });
     build({ root, out: path.join(root, '_site'), quiet: true });
     const d = fs.readFileSync(path.join(root, '_site/p/alpha/index.html'), 'utf8');
-    assert.match(d, /Model A <span class="tag">orchestrator<\/span>/);
-    assert.match(d, /Also used: Model B &middot; Model C</);
+    assert.match(d, /Model A<\/span> <span class="tag">orchestrator<\/span>/);
+    assert.match(d, /Model B<\/span> <span class="tag tag--sub">subagent<\/span>/);
     const solo = fs.readFileSync(path.join(root, '_site/p/solo/index.html'), 'utf8');
     assert.doesNotMatch(solo, /Also used/);
   } finally { cleanup(root); }

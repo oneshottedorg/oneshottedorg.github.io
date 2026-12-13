@@ -214,7 +214,18 @@ function excerpt(text, max = 160) {
   return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:.\-]+$/, '') + '…';
 }
 
-function head({ title, description, path: urlPath, image, withScript }) {
+/** Compact duration for mobile rows: "42s", "14m", "3h 55m". */
+function formatShort(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+const FONTS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap';
+
+function head({ title, description, path: urlPath, image }) {
   const url = SITE_URL + urlPath;
   return `<!doctype html>
 <html lang="en">
@@ -231,17 +242,31 @@ function head({ title, description, path: urlPath, image, withScript }) {
 <meta property="og:url" content="${esc(url)}">
 ${image ? `<meta property="og:image" content="${esc(SITE_URL + image)}">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${esc(SITE_URL + image)}">` : '<meta name="twitter:card" content="summary">'}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="${FONTS}">
 <link rel="stylesheet" href="/assets/site.css">
-${withScript ? '<script src="/assets/site.js" defer></script>\n' : ''}</head>
+<script>document.documentElement.classList.add('js')</script>
+<script src="/assets/site.js" defer></script>
+</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="page">
+<header class="bar" data-bar>
+  <div class="wrap bar__in">
+    <a class="bar__mark" href="/"><span class="dot" aria-hidden="true"></span>oneshotted</a>
+    <nav class="bar__nav" aria-label="Site">
+      <a href="/#about">About</a>
+      <a href="${REPO_URL}">GitHub <span aria-hidden="true">&#8599;</span></a>
+    </nav>
+  </div>
+</header>
+<div class="page wrap">
 `;
 }
 
 function footer(cfg) {
   return `<footer class="foot">
-  <p>${esc(cfg.footer)} <a href="${REPO_URL}">Source on GitHub</a></p>
+  <p>${esc(cfg.footer.replace(/\.$/, ''))} <span aria-hidden="true">&middot;</span> <a href="${REPO_URL}">Source</a></p>
 </footer>
 </div>
 </body>
@@ -262,74 +287,82 @@ function modelHtml(e) {
 function alsoUsed(e) {
   const main = displayModel(e);
   const models = [...new Set((e.agents ?? []).filter((a) => a.role !== 'orchestrator').map((a) => a.model).filter((m) => m && m !== main))];
-  return models.length ? `<p class="meta meta--also">Also used: ${models.map(esc).join(' &middot; ')}</p>` : '';
+  return models.length ? `<span class="also">Also used: ${models.map(esc).join(' &middot; ')}</span>` : '';
 }
 
-function builtIn(e) {
-  const secs = buildSeconds(e.sessions);
-  return secs === null ? "" : `<span class="nowrap">Built in ${formatDuration(secs)}</span>`;
-}
-
-function meta(e, { withTags = false, isSite = false } = {}) {
-  const parts = isSite ? [] : [`<span class="num">#${pad(e.number)}</span>`];
-  parts.push(`<time datetime="${esc(e.date)}">${esc(e.date)}</time>`);
-  if (modelHtml(e)) parts.push(modelHtml(e));
-  if (builtIn(e)) parts.push(builtIn(e));
-  if (withTags && e.tags.length) parts.push(e.tags.map(esc).join(', '));
-  return `<p class="meta">${parts.join(' &middot; ')}</p>${alsoUsed(e)}`;
-}
+const modelsOf = (e) => (e.agents?.length ? e.agents.map((a) => a.model) : [e.model]).filter(Boolean);
 
 function item(e) {
-  const more = e.prompts.length - 1;
+  const secs = buildSeconds(e.sessions);
+  const dur = secs === null ? '' : ` &middot; <span class="dur"><span class="dur-l">${formatDuration(secs)}</span><span class="dur-s">${formatShort(secs)}</span></span>`;
   const thumb = e.screenshot
-    ? `<img src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" loading="lazy" decoding="async">`
+    ? `<img src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" loading="lazy" decoding="async" style="view-transition-name:shot-${esc(e.slug)}">`
     : '';
-  return `<li class="item">
-  <div class="item__thumb">${thumb}</div>
+  return `<li class="item" data-reveal>
+  <div class="item__thumb">${thumb}<p class="item__prompt"><span class="item__clamp"><span class="chev" aria-hidden="true">&rsaquo;</span> ${esc(excerpt(e.prompts[0], 150))}</span></p></div>
   <div class="item__body">
-    <h2 class="item__title"><a href="${e.pageUrl}">${esc(e.title)}</a></h2>
-    ${meta(e)}
+    <p class="meta"><span class="meta__l"><span class="num">#${pad(e.number)}</span>${dur}</span><time class="meta__r" datetime="${esc(e.date)}">${esc(e.date)}</time></p>
+    <h2 class="item__title"><a href="${e.pageUrl}" style="view-transition-name:title-${esc(e.slug)}"><span class="clip">${esc(e.title)}</span></a></h2>
     ${e.summary ? `<p class="item__summary">${esc(e.summary)}</p>` : ''}
-    <p class="item__prompt">${esc(excerpt(e.prompts[0]))}${more > 0 ? ` <span class="more">+${more} more prompt${more === 1 ? '' : 's'}</span>` : ''}</p>
   </div>
 </li>`;
 }
 
 function aboutSection(site) {
   const n = site.prompts.length;
-  const built = builtIn(site);
-  return `<section class="about" aria-labelledby="about-h">
-  <h2 id="about-h">About this site</h2>
-  <p>This site is not a one-prompt project. An AI orchestrator builds and updates it over many prompts, all published in full. ${n} prompt${n === 1 ? '' : 's'} so far.</p>
-  <p class="meta about__meta">${[modelHtml(site), built].filter(Boolean).join(' &middot; ')}</p>
-  ${alsoUsed(site)}
-  <p><a class="about__link" href="${site.pageUrl}">See every prompt &rarr;</a></p>
+  const secs = buildSeconds(site.sessions);
+  const also = alsoUsed(site);
+  return `<section class="about" data-reveal id="about" aria-labelledby="about-h">
+  <h2 id="about-h" class="label">Curious about this site?</h2>
+  <div class="about__grid">
+    <div>
+      <p class="about__copy">This site is not a one-prompt project. An AI orchestrator built it over ${n} prompt${n === 1 ? '' : 's'}, and every prompt is published.</p>
+      <p class="about__meta">${[modelHtml(site), also, secs === null ? '' : `<span class="nowrap">Built in ${formatDuration(secs)}</span>`].filter(Boolean).join('')}</p>
+    </div>
+    <a class="btn btn--primary about__link" href="${site.pageUrl}">Read every prompt <span aria-hidden="true">&rarr;</span></a>
+  </div>
 </section>
 `;
 }
 
 function renderHome(cfg, list, site) {
   const body = list.length === 0
-    ? '<p class="empty">Nothing here yet.</p>\n'
+    ? '<p class="empty">Nothing here yet &mdash; the first one is a single prompt away.</p>\n'
     : `<ol class="items">\n${list.map(item).join('\n')}\n</ol>\n`;
+  const total = list.reduce((s, e) => s + (buildSeconds(e.sessions) ?? 0), 0);
+  const models = new Set(list.flatMap(modelsOf)).size;
+  const stats = list.length === 0 ? '' : `<p class="stats rise" style="--i:4">${[
+    `${list.length} project${list.length === 1 ? '' : 's'}`,
+    total > 0 ? `${formatDuration(total)} total build time` : '',
+    models > 0 ? `${models} model${models === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).map((s) => `<span>${s}</span>`).join('<i aria-hidden="true">&middot;</i>')}</p>`;
+  const lines = list.map((e) => excerpt(e.prompts[0], 90));
+  const promptLine = list.length === 0 ? '' : `<p class="promptline rise" style="--i:3"><span class="chev" aria-hidden="true">&rsaquo;</span><span class="typer" data-lines="${esc(JSON.stringify(lines))}">${esc(lines[0])}</span><span class="caret" aria-hidden="true"></span></p>`;
   return head({ title: cfg.title, description: `${cfg.tagline} ${cfg.intro}`, path: '/', image: site.screenshot })
     + `<main id="main">
-<header class="intro">
-  <h1>${esc(cfg.title)}</h1>
-  <p class="intro__tag">${esc(cfg.tagline)}</p>
-  <p>${esc(cfg.intro)}</p>
-</header>
-${body}${aboutSection(site)}</main>
+<section class="hero">
+  <h1 class="rise" style="--i:0">Software, one prompt at a time.</h1>
+  <p class="hero__tag rise" style="--i:1">${esc(cfg.tagline)}</p>
+  <p class="hero__intro rise" style="--i:2">${esc(cfg.intro)}</p>
+  ${promptLine}
+  ${stats}
+</section>
+<section class="work" aria-labelledby="work-h">
+  <h2 id="work-h" class="label">Projects</h2>
+${body}</section>
+${aboutSection(site)}</main>
 ` + footer(cfg);
 }
+
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
 
 function promptBlock(text, i, total, sessions) {
   const shown = text.startsWith('\n') ? '\n' + text : text;
   const label = total > 1 ? `Prompt ${i + 1}` : 'Prompt';
-  const tag = total > 1 ? 'h3' : 'h2';
-  return `<div class="prompt">
+  const time = promptTime(sessions, i + 1);
+  return `<div class="prompt${i === 0 ? ' prompt--first' : ''}" data-reveal>
   <div class="prompt__head">
-    ${total > 1 ? `<${tag} class="prompt__label">${label}${promptTime(sessions, i + 1) ? ` <span class="prompt__time">&middot; ${promptTime(sessions, i + 1)}</span>` : ''}</${tag}>` : '<span></span>'}
+    <h3 class="prompt__label">${label}${time ? ` <span class="prompt__time">&middot; ${time}</span>` : ''}</h3>
     <span data-copy-slot></span>
   </div>
   <pre class="prompt__text" data-prompt tabindex="0" aria-label="${label}">${esc(shown)}</pre>
@@ -338,37 +371,60 @@ function promptBlock(text, i, total, sessions) {
 
 function builtBy(e) {
   if (!e.agents.length) return '';
-  return `<section class="agents" aria-labelledby="agents-h">
-    <h2 id="agents-h">Built by</h2>
-    <ul class="agents__list">
-${e.agents.map((a) => `      <li><span class="agents__model">${esc(a.model)}</span> &mdash; <span class="agents__role">${esc(a.role)}</span> &mdash; <span class="agents__did">${esc(a.did)}</span></li>`).join('\n')}
-    </ul>
-  </section>`;
+  return `<section class="side" aria-labelledby="agents-h">
+      <h2 id="agents-h" class="label">Built by</h2>
+      <ul class="agents__list">
+${e.agents.map((a) => `        <li><span class="agents__model">${esc(a.model)}</span> ${a.role === 'orchestrator' ? TAG : `<span class="tag tag--sub">${esc(a.role)}</span>`}<span class="agents__did">${esc(a.did)}</span></li>`).join('\n')}
+      </ul>
+    </section>`;
 }
 
 function renderDetail(cfg, e, { isSite = false } = {}) {
-  const open = !isSite && e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build</a>` : '';
+  const open = !isSite && e.entryUrl ? `<a class="btn btn--primary" href="${esc(e.entryUrl)}">Open the build <span aria-hidden="true">&#8599;</span></a>` : '';
   const total = e.prompts.length;
+  const secs = buildSeconds(e.sessions);
   const blocks = e.prompts.map((t, i) => promptBlock(t, i, total, e.sessions)).join('\n');
-  const heading = total > 1 ? '<h2 id="prompts-h">Prompts</h2>' : '<h2 id="prompts-h" class="visually-hidden">Prompt</h2>';
-  const metaLine = meta(e, { withTags: !isSite, isSite });
-  return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot, withScript: true })
+  const metaParts = [];
+  if (!isSite) metaParts.push(`<span class="num">#${pad(e.number)}</span>`);
+  metaParts.push(`<time datetime="${esc(e.date)}">${esc(e.date)}</time>`);
+  if (secs !== null) metaParts.push(`<span class="nowrap">Built in ${formatDuration(secs)}</span>`);
+  const sid = `style="view-transition-name:shot-${esc(e.slug)}"`;
+  const tags = e.tags.length ? `<section class="side" aria-labelledby="tags-h">
+      <h2 id="tags-h" class="label">Tags</h2>
+      <ul class="chips">${e.tags.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    </section>` : "";
+  return head({ title: `${e.title} — ${cfg.title}`, description: e.summary || excerpt(e.prompts[0], 160), path: e.pageUrl, image: e.screenshot })
     + `<main id="main">
 <p class="crumb"><a class="back" href="/">&larr; ${isSite ? 'Home' : 'All projects'}</a></p>
 <article class="detail">
-  <h1>${esc(e.title)}</h1>
-  ${metaLine}
-  <p class="actions">
-    ${open}
-    <a class="btn" href="${esc(e.sourceUrl)}">Source on GitHub</a>
-  </p>
-  ${e.summary ? `<p class="detail__summary">${esc(e.summary)}</p>` : ''}
-  ${builtBy(e)}
-  ${e.screenshot ? `<img class="shot" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async">` : ''}
-  <section class="prompts" aria-labelledby="prompts-h">
-    ${heading}
+  <header class="dhead">
+    <p class="meta rise" style="--i:0">${metaParts.join('<i aria-hidden="true">&middot;</i>')}</p>
+    <h1 class="rise" style="--i:1;view-transition-name:title-${esc(e.slug)}">${esc(e.title)}</h1>
+    ${e.summary ? `<p class="detail__summary rise" style="--i:2">${esc(e.summary)}</p>` : ''}
+    <p class="actions rise" style="--i:3">
+      ${open}
+      <a class="btn" href="${esc(e.sourceUrl)}">Source</a>
+    </p>
+  </header>
+  ${e.screenshot ? `<img class="shot" src="${esc(e.screenshot)}" width="1280" height="800" alt="Screenshot of ${esc(e.title)}" decoding="async" ${sid}>` : ''}
+  <div class="dgrid">
+    <section class="prompts" aria-labelledby="prompts-h">
+      <h2 id="prompts-h" class="label">${total > 1 ? `Prompts (${total})` : 'Prompt'}</h2>
 ${blocks}
-  </section>
+    </section>
+    <aside class="aside" aria-label="About this build">
+    ${builtBy(e)}
+    ${tags}
+    <section class="side" aria-labelledby="build-h">
+      <h2 id="build-h" class="label">Build</h2>
+      <dl class="facts">
+        ${secs === null ? '' : `<div><dt>Total time</dt><dd>${formatDuration(secs)}</dd></div>`}
+        <div><dt>Prompts</dt><dd>${total}</dd></div>
+        <div><dt>Date</dt><dd>${esc(e.date)}</dd></div>
+      </dl>
+    </section>
+    </aside>
+  </div>
 </article>
 </main>
 ` + footer(cfg);
@@ -377,12 +433,29 @@ ${blocks}
 function render404(cfg) {
   return head({ title: `Not found — ${cfg.title}`, description: 'That page is not here.', path: '/404.html' })
     + `<main id="main">
-<header class="intro">
+<section class="hero">
   <h1>Page not found</h1>
+  <p class="hero__intro">That page is not here.</p>
   <p><a class="btn btn--primary" href="/">Back to the index</a></p>
-</header>
+</section>
 </main>
 ` + footer(cfg);
+}
+
+/** Recursive copy that leaves an identical file alone (a dev server may hold it open on Windows). */
+function copyTree(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const d of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, d.name);
+    const t = path.join(dst, d.name);
+    if (d.isDirectory()) { copyTree(s, t); continue; }
+    const data = fs.readFileSync(s);
+    if (fs.existsSync(t) && fs.statSync(t).size === data.length && data.equals(fs.readFileSync(t))) continue;
+    try { fs.writeFileSync(t, data); } catch (e) {
+      if (!/^(EPERM|EBUSY|EIO)$/.test(e.code)) throw e;
+      console.warn(`warning: could not overwrite locked file ${path.relative(dst, t)}; keeping the old copy`);
+    }
+  }
 }
 
 // ---------- build ----------
@@ -426,7 +499,8 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
     pageUrl: `/p/${ROOT_SLUG}/`, entryUrl: '/', buildUrl: '/', sourceUrl: REPO_URL, screenshot: homeShot,
   };
 
-  fs.rmSync(out, { recursive: true, force: true });
+  // A running dev server can hold a file open on Windows; fall back to overwriting in place.
+  try { fs.rmSync(out, { recursive: true, force: true }); } catch (e) { if (!/^(EPERM|EBUSY|ENOTEMPTY)$/.test(e.code)) throw e; }
   fs.mkdirSync(out, { recursive: true });
   const write = (rel, data) => {
     const f = path.join(out, ...rel.split('/'));
@@ -439,9 +513,9 @@ export function build({ root = REPO, srcDir = path.join(REPO, 'src'), out = path
   write(`p/${ROOT_SLUG}/index.html`, renderDetail(cfg, site, { isSite: true }));
   write('404.html', render404(cfg));
   write('.nojekyll', '');
-  if (fs.existsSync(path.join(srcDir, 'assets'))) fs.cpSync(path.join(srcDir, 'assets'), path.join(out, 'assets'), { recursive: true });
+  if (fs.existsSync(path.join(srcDir, 'assets'))) copyTree(path.join(srcDir, 'assets'), path.join(out, 'assets'));
   // Only projects/<slug>/ is copied; the repo-root prompts/ folder never goes into the site.
-  for (const p of visible) fs.cpSync(path.join(root, 'projects', p.slug), path.join(out, 'projects', p.slug), { recursive: true });
+  for (const p of visible) copyTree(path.join(root, 'projects', p.slug), path.join(out, 'projects', p.slug));
 
   const toManifest = (e) => ({
     slug: e.slug, number: e.number, title: e.title, summary: e.summary, date: e.date, model: e.model,

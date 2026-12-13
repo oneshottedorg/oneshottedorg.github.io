@@ -25,7 +25,7 @@ test('builds with only the root entry and no config', () => {
     const home = fs.readFileSync(path.join(root, '_site', 'index.html'), 'utf8');
     assert.match(home, /Nothing here yet/);
     assert.doesNotMatch(home, /class="items"/);
-    assert.match(home, /About this site[\s\S]*1 prompt so far[\s\S]*href="\/p\/000\/"/);
+    assert.match(home, /Curious about this site[\s\S]*over 1 prompt,[\s\S]*href="\/p\/000\/"/);
   } finally { cleanup(root); }
 });
 
@@ -146,7 +146,9 @@ test('uses site.config.json when present and rejects broken config', () => {
     fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ title: 'Custom Title', tagline: 'Tag line' }));
     run(root);
     const html = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(html, /<h1>Custom Title<\/h1>/);
+    assert.match(html, /<title>Custom Title<\/title>/);
+    assert.match(html, /Tag line/);
+    assert.equal(html.split('<h1').length - 1, 1);
     fs.writeFileSync(path.join(root, 'site.config.json'), '{');
     assert.match(failing(root), /site\.config\.json/);
   } finally { cleanup(root); }
@@ -170,9 +172,8 @@ test('follow-up prompts are collected in numeric order and rendered in full', ()
     assert.match(detail, /Prompt 3/);
     assert.match(detail, /Second &lt;b&gt;/);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /\+2 more prompts/);
     assert.doesNotMatch(home, /END/);
-    assert.match(home, /3 prompts so far/);
+    assert.match(home, /over 3 prompts,/);
     assert.ok(!fs.existsSync(path.join(root, '_site/prompts')));
   } finally { cleanup(root); }
 });
@@ -200,22 +201,23 @@ test('agents render in a Built by list; orchestrator model shows in meta; config
   const root = tmpRoot();
   try {
     addProject(root, { agents: [{ model: 'Claude Opus X', role: 'orchestrator', did: 'ran it' }, { model: 'Claude Haiku Y', role: 'subagent', did: 'wrote copy' }] });
-    fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ agents: [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }] }));
+    fs.writeFileSync(path.join(root, 'site.config.json'), JSON.stringify({ agents: [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }, { model: 'Cfg Sub', role: 'subagent', did: 'helped' }] }));
     const m = run(root);
     const detail = fs.readFileSync(path.join(root, '_site/p/demo-one/index.html'), 'utf8');
     assert.match(detail, /Built by/);
     assert.match(detail, /Claude Haiku Y[\s\S]*wrote copy/);
     const home = fs.readFileSync(path.join(root, '_site/index.html'), 'utf8');
-    assert.match(home, /Claude Opus X/);
-    assert.match(home, /Also used: Claude Haiku Y/);
+    assert.match(detail, /Claude Opus X/);
     assert.doesNotMatch(home, /wrote copy/);
-    assert.deepEqual(m.site.agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }]);
+    assert.deepEqual(m.site.agents, [{ model: 'Cfg Model', role: 'orchestrator', did: 'did cfg things' }, { model: 'Cfg Sub', role: 'subagent', did: 'helped' }]);
+    assert.match(home, /Also used: Cfg Sub/);
+    assert.match(home, /2 models/);
     assert.equal(m.projects.find((p) => p.slug === 'demo-one').agents.length, 2);
     assert.match(home, /Cfg Model <span class="tag">orchestrator<\/span>/);
     const about = fs.readFileSync(path.join(root, '_site/p/000/index.html'), 'utf8');
     assert.match(about, /did cfg things/);
-    assert.match(about, /<h1>About this site<\/h1>/);
+    assert.match(about, /<h1[^>]*>About this site<\/h1>/);
     assert.doesNotMatch(about, /#000|Open the build/);
-    assert.match(about, /Source on GitHub/);
+    assert.match(about, />Source</);
   } finally { cleanup(root); }
 });

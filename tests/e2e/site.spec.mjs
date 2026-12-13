@@ -11,6 +11,7 @@ function watchConsole(page) {
   const errors = [];
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
+    if (/fonts\.(googleapis|gstatic)\.com/.test(m.location().url || '')) return;
     errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -65,15 +66,17 @@ test('home renders title and keeps #000 out of the project list', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('about section sits below the list, links to /p/000/, shows prompt count and models', async ({ page }) => {
+test('about band sits below the list, links to /p/000/, shows prompt count and models', async ({ page }) => {
   await page.goto('/');
-  const about = page.locator('section.about');
+  const about = page.locator('section.about#about');
   await expect(about).toHaveCount(1);
-  await expect(about.getByRole('heading', { name: 'About this site' })).toBeVisible();
+  await expect(about.getByRole('heading', { name: /Curious about this site/i })).toBeVisible();
   const count = promptsFor('000').length;
-  await expect(about).toContainText(`${count} prompt${count === 1 ? '' : 's'} so far`);
+  await expect(about).toContainText(`over ${count} prompt${count === 1 ? '' : 's'}`);
+  const orch = agentsFromConfig().find((a) => a.role === 'orchestrator');
+  if (orch) await expect(about.locator('.tag')).toHaveText('orchestrator');
   for (const m of modelsFromConfig()) await expect(about).toContainText(m);
-  const link = about.getByRole('link', { name: /See every prompt/ });
+  const link = about.getByRole('link', { name: /Read every prompt/ });
   await expect(link).toHaveAttribute('href', '/p/000/');
   const aboutTop = await about.evaluate((e) => e.getBoundingClientRect().top);
   expect(aboutTop).toBeLessThan(await page.locator('footer').evaluate((e) => e.getBoundingClientRect().top));
@@ -84,7 +87,7 @@ test('about section sits below the list, links to /p/000/, shows prompt count an
   await expect(page).toHaveURL(/\/p\/000\/$/);
 });
 
-test('whole row is clickable via the title link (when projects exist)', async ({ page }) => {
+test('whole card is clickable via the title link (when projects exist)', async ({ page }) => {
   await page.goto('/');
   const item = page.locator('.item').first();
   test.skip((await item.count()) === 0, 'no projects yet');
@@ -103,7 +106,7 @@ test('every card links to a detail page showing every prompt in full', async ({ 
     await page.goto(`/p/${slug}/`);
     const shown = (await page.locator('[data-prompt]').evaluateAll((els) => els.map((el) => el.textContent))).map(norm);
     expect(shown).toEqual(promptsFor(slug));
-    await expect(page.getByRole('link', { name: 'Source on GitHub' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Source', exact: true }).first()).toBeVisible();
   }
 });
 
@@ -116,7 +119,7 @@ test('/p/000/ is "About this site": every prompt in full, every agent, no projec
   expect(body).not.toContain('#000');
   await expect(page.getByRole('link', { name: 'Open the build' })).toHaveCount(0);
   await expect(page.locator('.crumb a')).toHaveAttribute('href', '/');
-  await expect(page.getByRole('link', { name: 'Source on GitHub' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Source', exact: true }).first()).toBeVisible();
   const shown = (await page.locator('[data-prompt]').evaluateAll((els) => els.map((el) => el.textContent))).map(norm);
   expect(shown).toEqual(prompts);
   prompts.forEach((_, i) => expect(body).toContain(`Prompt ${i + 1}`));
@@ -129,22 +132,79 @@ test('/p/000/ is "About this site": every prompt in full, every agent, no projec
   }
 });
 
-test('/p/000/ tags the orchestrator, lists other models and shows build time', async ({ page }) => {
+test('/p/000/ lists agents with role pills, shows build time and facts', async ({ page }) => {
   await page.goto('/p/000/');
+  const orch = agentsFromConfig().find((a) => a.role === 'orchestrator');
+  const li = page.locator('.agents__list li', { hasText: orch.did });
+  await expect(li.locator('.tag')).toHaveText('orchestrator');
+  await expect(li.locator('.agents__model')).toHaveText(orch.model);
+  const subs = agentsFromConfig().filter((a) => a.role === 'subagent');
+  await expect(page.locator('.agents__list .tag--sub')).toHaveCount(subs.length);
   const meta = page.locator('article .meta').first();
-  await expect(meta).toContainText('Claude Opus 5.5');
-  await expect(meta.locator('.tag')).toHaveText('orchestrator');
-  const order = await meta.evaluate((el) => el.textContent.indexOf('Claude Opus 5.5') < el.textContent.indexOf('orchestrator'));
-  expect(order).toBe(true);
-  const also = page.locator('article .meta--also');
-  await expect(also).toHaveCount(1);
-  await expect(also).toContainText('Also used:');
-  await expect(also).toContainText('Claude Sonnet 5.5');
-  await expect(also).toContainText('Claude Haiku 5.5');
-  await expect(also).not.toContainText('Claude Opus 5.5');
   const secs = buildSeconds(sessionsFromConfig());
   if (secs === null) await expect(page.locator('article')).not.toContainText('Built in');
-  else await expect(meta).toContainText(`Built in ${formatDuration(secs)}`);
+  else {
+    await expect(meta).toContainText(`Built in ${formatDuration(secs)}`);
+    await expect(page.locator('.facts')).toContainText(formatDuration(secs));
+  }
+  await expect(page.locator('.facts')).toContainText(String(promptsFor('000').length));
+});
+
+test('home stats row: projects, total build time, models', async ({ page, request }) => {
+  await page.goto('/');
+  const m = await (await request.get('/projects.json')).json();
+  test.skip(m.projects.length === 0, 'no projects');
+  const total = m.projects.reduce((t, p) => t + (p.buildSeconds ?? 0), 0);
+  const models = new Set(m.projects.flatMap((p) => p.agents.map((a) => a.model))).size;
+  const stats = page.locator('.stats');
+  await expect(stats).toContainText(`${m.projects.length} project`);
+  if (total > 0) await expect(stats).toContainText(`${formatDuration(total)} total build time`);
+  await expect(stats).toContainText(`${models} model`);
+});
+
+test('typewriter prompt line exists and shows a static excerpt under reduced motion', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ baseURL, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  const typer = page.locator('.typer');
+  await expect(typer).toHaveCount(1);
+  const first = (await typer.innerText()).trim();
+  expect(first.length).toBeGreaterThan(5);
+  const lines = JSON.parse(await typer.getAttribute('data-lines'));
+  expect(lines[0]).toBe(first);
+  await page.waitForTimeout(3200);
+  expect((await typer.innerText()).trim()).toBe(first);
+  await ctx.close();
+});
+
+test('typewriter cycles when motion is allowed', async ({ page }) => {
+  await page.goto('/');
+  const typer = page.locator('.typer');
+  const lines = JSON.parse(await typer.getAttribute('data-lines'));
+  test.skip(lines.length < 2, 'needs two projects');
+  const first = (await typer.innerText()).trim();
+  await expect.poll(async () => (await typer.innerText()).trim(), { timeout: 8000 }).not.toBe(first);
+});
+
+test('mobile: project items are compact rows', async ({ page }, info) => {
+  test.skip(info.project.name === 'desktop', 'compact rows are below 720px');
+  await page.goto('/');
+  const heights = await page.locator('.item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  for (const h of heights) expect(h).toBeLessThanOrEqual(140);
+  await expect(page.locator('.item__prompt').first()).toBeHidden();
+});
+
+test.describe('no JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('cards and prompts stay visible', async ({ page }) => {
+    await page.goto('/');
+    const ops = await page.locator('.item, .about').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
+    expect(ops.length).toBeGreaterThan(0);
+    for (const o of ops) expect(o).toBe('1');
+    await page.goto('/p/000/');
+    const ps = await page.locator('.prompt').evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity));
+    for (const o of ps) expect(o).toBe('1');
+  });
 });
 
 test('the word verbatim is not in the UI', async ({ page }) => {
@@ -192,7 +252,7 @@ test('primary links are at least 44px tall on touch devices', async ({ page }, i
   for (const url of await pagesToCheck(page)) {
     await page.goto(url);
     const small = await page.evaluate(() => {
-      const sel = '.item__title a, .btn, .back, .copy, .about__link';
+      const sel = '.item__title a, .btn, .back, .copy, .about__link, .bar a';
       return [...document.querySelectorAll(sel)].map((el) => ({ t: el.textContent.trim(), h: el.getBoundingClientRect().height })).filter((x) => x.h < 44);
     });
     expect(small, `small targets on ${url}`).toEqual([]);
@@ -206,7 +266,7 @@ test.describe('dark scheme', () => {
       await page.goto(url);
       const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bg: getComputedStyle(document.body).backgroundColor }));
       expect(m.sw).toBeLessThanOrEqual(m.iw);
-      expect(m.bg).toBe('rgb(17, 17, 17)');
+      expect(m.bg).toBe('rgb(11, 11, 12)');
     }
   });
 });

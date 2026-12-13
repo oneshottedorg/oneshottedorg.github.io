@@ -8,6 +8,7 @@ In this folder, whenever the user asks for something to be built, coded or made 
 - A follow-up about an existing project (fixes, changes) → append the user's message as that project's next prompt (`npm run prompt -- <slug> --file <tmp>`), then do the work, retest, commit and push (`oneshot` Mode C).
 - Changes to the archive site itself → same as a follow-up, slug `000` (prompts live in root `PROMPT.md` + `prompts/N.md`).
 - Questions, chat, or "refresh" requests don't add a prompt.
+- Archive site design: the orchestrator owns design decisions and keeps `docs/DESIGN.md` current; builder agents implement it. Review screenshots (desktop + mobile, light + dark) before shipping any visual change.
 
 Credit every model that works on anything here by exact name and version (e.g. "Claude Opus 5.5", never "sonnet"): in each project's `agents` list (root: `site.config.json`) and in every commit as `Co-Authored-By` + `Agent: <model> | orchestrator|subagent | what it did` trailers. See the `oneshot` skill, "Credits". If `git config core.hooksPath` isn't `.githooks`, set it. Always commit with `TZ=UTC git commit ...` so commit dates don't reveal the local time zone.
 
